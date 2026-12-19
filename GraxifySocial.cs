@@ -322,9 +322,9 @@ internal sealed partial class PlayerWindow
                 string id = Web.Text(view, "id");
                 if (id.Length == 0) continue;
                 ids.Add(id);
-                CollabMirror mirror;
-                if (collabs.TryGetValue(id, out mirror) && mirror.Busy) continue;
                 PlaylistData local = playlists.FirstOrDefault(p => p.Id == CollabPrefix + id);
+                CollabMirror mirror = MirrorOf(id, local);
+                if (mirror != null && mirror.Busy) continue;
                 // Changed here since the last look: those go first, and the answer is shown after.
                 if (mirror != null && local != null && CollabChanges(local, mirror) != null)
                 {
@@ -342,6 +342,18 @@ internal sealed partial class PlayerWindow
             }
             if (changed) CollabsChanged();
         }, delegate(Exception error) { collabPulling = false; });
+    }
+
+    // The mirror of a playlist made together; after a restart it comes back from what was saved with the playlist.
+    private CollabMirror MirrorOf(string id, PlaylistData local)
+    {
+        CollabMirror mirror;
+        if (collabs.TryGetValue(id, out mirror)) return mirror;
+        if (local == null || local.CollabKeys == null) return null;
+        mirror = new CollabMirror { Id = id };
+        foreach (KeyValuePair<string, string> pair in local.CollabKeys) mirror.KeyByPath[pair.Key] = pair.Value;
+        collabs[id] = mirror;
+        return mirror;
     }
 
     // Makes the playlist here what the account has. True when something changed.
@@ -379,6 +391,7 @@ internal sealed partial class PlayerWindow
             paths.Add(track.Path);
         }
         local.Paths = paths;
+        local.CollabKeys = new Dictionary<string, string>(mirror.KeyByPath, StringComparer.OrdinalIgnoreCase);
         if (missing.Count > 0) FindCollabSongs(missing);
         return before != local.Name + "\u0001" + String.Join("\u0002", paths);
     }
@@ -455,8 +468,8 @@ internal sealed partial class PlayerWindow
 
     private void PushCollab(PlaylistData playlist)
     {
-        CollabMirror mirror;
-        if (!collabs.TryGetValue(CollabIdOf(playlist), out mirror)) return;
+        CollabMirror mirror = MirrorOf(CollabIdOf(playlist), playlist);
+        if (mirror == null) return;
         if (mirror.Busy)
         {
             mirror.Again = true;
@@ -482,6 +495,7 @@ internal sealed partial class PlayerWindow
                 }
                 HashSet<string> kept = new HashSet<string>(Web.Items(Web.Child(reply, "songs")).Select(CollabKey));
                 foreach (string path in mirror.KeyByPath.Where(pair => !kept.Contains(pair.Value)).Select(pair => pair.Key).ToList()) mirror.KeyByPath.Remove(path);
+                local.CollabKeys = new Dictionary<string, string>(mirror.KeyByPath, StringComparer.OrdinalIgnoreCase);
                 PushCollab(local);
                 return;
             }

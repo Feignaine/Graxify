@@ -41,6 +41,39 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
     }
 
     private val mirrors = HashMap<String, Mirror>()
+    /**
+     * What the account sent last, per playlist made together, kept on the phone: songs added or removed while offline
+     * (or just before the app closed) still go to the account the next time, instead of being undone by it.
+     */
+    private val mirrorFile = java.io.File(app.context.filesDir, "collab-mirrors.json")
+    private var mirrorsLoaded = false
+
+    private fun loadMirrors() {
+        if (mirrorsLoaded) return
+        mirrorsLoaded = true
+        try {
+            if (!mirrorFile.exists()) return
+            val all = JSONObject(mirrorFile.readText())
+            for (id in all.keys()) {
+                val keys = all.optJSONObject(id) ?: continue
+                val mirror = mirrors.getOrPut(id) { Mirror(id) }
+                for (path in keys.keys()) mirror.keyByPath[path] = keys.optString(path)
+            }
+        } catch (e: Exception) { }
+    }
+
+    private fun saveMirrors() {
+        val all = JSONObject()
+        for ((id, mirror) in mirrors) all.put(id, JSONObject(mirror.keyByPath as Map<*, *>))
+        val text = all.toString()
+        scope.launch(Dispatchers.IO) {
+            try {
+                val temp = java.io.File(mirrorFile.path + ".tmp")
+                temp.writeText(text)
+                temp.renameTo(mirrorFile)
+            } catch (e: Exception) { }
+        }
+    }
     /** Songs others added that are not here, found on YouTube Music once (null: not found). */
     private val found = HashMap<String, Song?>()
     private val searching = HashSet<String>()
@@ -166,6 +199,7 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
 
     fun pull() {
         if (!account.signedIn || pulling) return
+        loadMirrors()
         pulling = true
         val who = account.handle
         account.call("GET", "/collabs", null, { reply ->
@@ -194,6 +228,7 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
     }
 
     private fun publish(playlists: List<Playlist>) {
+        saveMirrors()
         views = mirrors.mapNotNull { (id, m) -> m.view?.let { CollabPrefix + id to it } }.toMap()
         if (playlists != app.store.playlists) app.store.replaceLibrary(playlists, app.store.favorites)
     }
@@ -257,6 +292,7 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
     /** Called when the playlists here change. */
     fun pushAll() {
         if (!account.signedIn) return
+        loadMirrors()
         app.store.playlists.filter { it.collab }.forEach(::push)
     }
 
@@ -282,6 +318,7 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
                     resolve(song)?.let { if (it.path !in mirror.keyByPath) mirror.keyByPath[it.path] = key(song) }
                 }
                 mirror.keyByPath.entries.removeAll { it.value !in kept }
+                saveMirrors()
                 push(local)
                 return@call
             }
@@ -320,6 +357,7 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
     fun remove(playlist: Playlist) {
         val id = playlist.id.removePrefix(CollabPrefix)
         mirrors.remove(id)
+        saveMirrors()
         account.call("DELETE", "/collabs/$id", null, { }, { })
         app.store.deletePlaylist(playlist.id)
         views = views - playlist.id
@@ -338,6 +376,8 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
 
     fun forget() {
         mirrors.clear()
+        mirrorsLoaded = true
+        mirrorFile.delete()
         views = emptyMap()
         friendsNow = emptyList()
         friendsAt = 0

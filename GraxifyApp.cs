@@ -183,6 +183,8 @@ internal sealed class PlaylistData
     [DataMember] public List<string> Paths { get; set; }
     [DataMember] public bool Public { get; set; }   // shown on the account's profile
     [DataMember] public long ChangedAt { get; set; } // when it changed here and is not synced yet (ms since 1970)
+    // Made together: what the account had last (path → the account's key), so changes made offline still go there.
+    [DataMember] public Dictionary<string, string> CollabKeys { get; set; }
 }
 
 // ───────────────────────────── Track model ─────────────────────────────

@@ -19,3 +19,13 @@
 
 # Keep class names readable in crash reports (NewPipe does the same).
 -dontobfuscate
+
+# The whole YouTube side is kept as it is: R8 must not change code that only the release build runs.
+# (A slightly bigger app, but what is tested is what ships.)
+-keep class org.schabi.newpipe.extractor.** { *; }
+-keep class com.grack.nanojson.** { *; }
+-keep class org.jsoup.** { *; }
+-dontwarn org.jsoup.**
+-keep class com.google.protobuf.** { *; }
+-dontwarn com.google.protobuf.**
+-keep class io.github.feignaine.graxear.YouTube* { *; }

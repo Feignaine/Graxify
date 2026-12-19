@@ -178,10 +178,10 @@ class Social:
                     continue
                 cid = str(view["id"])
                 ids.add(cid)
-                mirror = self.mirrors.get(cid)
+                local = self.app.settings.playlist(COLLAB + cid)
+                mirror = self._mirror_of(cid, local)
                 if mirror is not None and mirror.busy:
                     continue
-                local = self.app.settings.playlist(COLLAB + cid)
                 if mirror is not None and local is not None and self._changes(local, mirror) is not None:
                     self._push(local)
                     continue
@@ -209,6 +209,15 @@ class Social:
         finally:
             backup.restoring = False
         self._changed("collabs")
+
+    def _mirror_of(self, cid, local):
+        """The mirror of a playlist made together; after a restart it comes back from what was saved with the playlist,
+        so songs added or removed while offline still go to the account instead of being undone by it."""
+        mirror = self.mirrors.get(cid)
+        if mirror is None and local is not None and isinstance(local.get("collab_keys"), dict):
+            mirror = self.mirrors[cid] = Mirror(cid)
+            mirror.key_by_path = {str(p): str(k) for p, k in local["collab_keys"].items()}
+        return mirror
 
     def _apply(self, view):
         """Makes the playlist here what the account has. True when something changed."""
@@ -239,11 +248,12 @@ class Social:
         local = settings.playlist(COLLAB + cid)
         name = str(view.get("name") or "Playlist")
         if local is None:
-            settings.playlists.append({"id": COLLAB + cid, "name": name, "paths": paths})
+            settings.playlists.append({"id": COLLAB + cid, "name": name, "paths": paths, "collab_keys": dict(mirror.key_by_path)})
             return True
         before = (local["name"], list(local["paths"]))
         local["name"] = name
         local["paths"] = paths
+        local["collab_keys"] = dict(mirror.key_by_path)
         local.pop("public", None)
         local.pop("changed_at", None)
         return before != (name, paths)
@@ -292,7 +302,7 @@ class Social:
                 self._push(playlist)
 
     def _push(self, playlist):
-        mirror = self.mirrors.get(playlist["id"][len(COLLAB):])
+        mirror = self._mirror_of(playlist["id"][len(COLLAB):], playlist)
         if mirror is None:
             return
         if mirror.busy:
@@ -319,6 +329,7 @@ class Social:
                     if track is not None and track.path not in mirror.key_by_path:
                         mirror.key_by_path[track.path] = collab_key(song)
                 mirror.key_by_path = {p: k for p, k in mirror.key_by_path.items() if k in kept}
+                local["collab_keys"] = dict(mirror.key_by_path)
                 self._push(local)
                 return
             if self._apply(reply):
