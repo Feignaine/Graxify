@@ -82,7 +82,7 @@ class LyricsRepository(private val context: Context, private val store: Store) {
     private fun save(key: String, change: JSONObject.() -> Unit) {
         val data = (saved(key) ?: JSONObject()).apply(change)
         folder.mkdirs()
-        if (data.length() == 0) file(key).delete() else file(key).writeText(data.toString())
+        if (data.length() == 0) file(key).delete() else file(key).writeSafely(data.toString())
     }
 
     private fun keep(key: String, text: String, source: LyricsSource) = save(key) { put("text", text).put("source", source.name) }

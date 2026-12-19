@@ -137,7 +137,7 @@ class PlayLog(folder: File, private val scope: CoroutineScope) {
         val keep = if (trim) records.toList() else null
         scope.launch(Dispatchers.IO) {
             try {
-                if (keep != null) file.writeText(keep.joinToString("") { line(it) + "\n" }) else file.appendText(line + "\n")
+                if (keep != null) file.writeSafely(keep.joinToString("") { line(it) + "\n" }) else file.appendText(line + "\n")
             } catch (e: Exception) { }
         }
     }

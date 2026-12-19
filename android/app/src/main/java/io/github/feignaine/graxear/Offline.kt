@@ -54,9 +54,12 @@ object Offline {
     /** Bytes used by saved songs. */
     fun size(context: Context): Long = init(context).cacheSpace
 
+    @Synchronized
     private fun writeDone() {
-        doneFile.parentFile?.mkdirs()
-        doneFile.writeText(done.joinToString("\n"))
+        try {
+            doneFile.writeSafely(done.joinToString("\n"))
+        } catch (e: Exception) {
+        }
     }
 
     /** Where the song is fetched from to save it: the best quality there is. */

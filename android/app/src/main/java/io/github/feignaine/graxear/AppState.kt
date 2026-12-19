@@ -322,7 +322,7 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
         scope.launch {
             try {
                 val songs = withContext(Dispatchers.IO) {
-                    Subsonic.loadSongs(config).also { serverCache.writeText(Subsonic.toJson(it)) }
+                    Subsonic.loadSongs(config).also { serverCache.writeSafely(Subsonic.toJson(it)) }
                 }
                 if (store.server == config) {
                     serverSongs = songs
@@ -524,7 +524,7 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
         val added = songs.filter { it.online && keptYouTube.put(it.path, it) == null }
         if (added.isEmpty()) return
         val all = keptYouTube.values.toList()
-        scope.launch(Dispatchers.IO) { keptFile.writeText(YouTube.toJson(all)) }
+        scope.launch(Dispatchers.IO) { try { keptFile.writeSafely(YouTube.toJson(all)) } catch (e: Exception) { } }
     }
 
     // ── Offline: songs saved to play without internet ──
@@ -634,14 +634,14 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
         keep(songs)
         recentYouTube = songs.distinctBy { it.path }.take(50)
         val list = recentYouTube
-        scope.launch(Dispatchers.IO) { recentFile.writeText(YouTube.toJson(list)) }
+        scope.launch(Dispatchers.IO) { try { recentFile.writeSafely(YouTube.toJson(list)) } catch (e: Exception) { } }
     }
 
     private fun addRecent(song: Song) {
         if (recentYouTube.firstOrNull()?.path == song.path) return
         recentYouTube = (listOf(song) + recentYouTube.filter { it.path != song.path }).take(50)
         val list = recentYouTube
-        scope.launch(Dispatchers.IO) { recentFile.writeText(YouTube.toJson(list)) }
+        scope.launch(Dispatchers.IO) { try { recentFile.writeSafely(YouTube.toJson(list)) } catch (e: Exception) { } }
     }
 
     fun seen(songs: List<Song>) = songs.forEach { seenYouTube[it.id] = it }
@@ -888,7 +888,7 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
             val list = (recentYouTube + more).take(50)
             val added = list.size - recentYouTube.size
             recentYouTube = list
-            scope.launch(Dispatchers.IO) { recentFile.writeText(YouTube.toJson(list)) }
+            scope.launch(Dispatchers.IO) { try { recentFile.writeSafely(YouTube.toJson(list)) } catch (e: Exception) { } }
             val paths = top.mapNotNull { found[it]?.path }.distinct()
             if (paths.isNotEmpty()) {
                 val old = store.playlists.firstOrNull { it.name == name }

@@ -96,8 +96,11 @@ def _file(path):
 def _write_list():
     with _lock:
         lines = ["%s\t%s" % (path, _types.get(path, "")) for path in sorted(_saved)]
-    with open(os.path.join(_folder, "saved.txt"), "w", encoding="utf-8") as f:
+    # Written whole and then swapped in, so a crash never loses the list of saved songs.
+    target = os.path.join(_folder, "saved.txt")
+    with open(target + ".tmp", "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
+    os.replace(target + ".tmp", target)
 
 
 def scramble(data, position):

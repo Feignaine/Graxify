@@ -291,7 +291,10 @@ internal static class Subsonic
             saved.Add(entry);
         }
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(file));
-        File.WriteAllText(file, new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue }.Serialize(saved));
+        string temporary = file + ".tmp";
+        File.WriteAllText(temporary, new JavaScriptSerializer { MaxJsonLength = Int32.MaxValue }.Serialize(saved));
+        if (File.Exists(file)) File.Replace(temporary, file, null);
+        else File.Move(temporary, file);
     }
 
     public static List<object> LoadCache(string file)

@@ -68,9 +68,7 @@ class Social(private val app: AppState, private val scope: CoroutineScope) {
         val text = all.toString()
         scope.launch(Dispatchers.IO) {
             try {
-                val temp = java.io.File(mirrorFile.path + ".tmp")
-                temp.writeText(text)
-                temp.renameTo(mirrorFile)
+                mirrorFile.writeSafely(text)
             } catch (e: Exception) { }
         }
     }

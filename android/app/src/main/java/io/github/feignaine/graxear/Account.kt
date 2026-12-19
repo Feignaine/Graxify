@@ -141,7 +141,7 @@ class AccountSession(private val app: AppState, private val scope: CoroutineScop
 
     private fun save() {
         val json = JSONObject().put("token", token ?: "").put("handle", handle).put("name", name).put("email", email).toString()
-        scope.launch(Dispatchers.IO) { file.writeText(json) }
+        scope.launch(Dispatchers.IO) { try { file.writeSafely(json) } catch (e: Exception) { } }
     }
 
     fun describe(e: Exception): String = when (e) {
@@ -454,7 +454,7 @@ class AccountSession(private val app: AppState, private val scope: CoroutineScop
     private fun writeSnapshot() {
         val text = snapshot?.toString()
         scope.launch(Dispatchers.IO) {
-            try { if (text == null) syncFile.delete() else syncFile.writeText(text) } catch (e: Exception) { }
+            try { if (text == null) syncFile.delete() else syncFile.writeSafely(text) } catch (e: Exception) { }
         }
     }
 
