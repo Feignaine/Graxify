@@ -214,6 +214,8 @@ class JamSession(private val app: AppState, private val scope: CoroutineScope) :
         val stalled = state == Player.STATE_IDLE && s.playing && now >= retryAt
         if (song.key != playingKey || !mine || replay || stalled) {
             playingKey = song.key
+            // Started again (the server didn't take an early "ended"): the real end gets reported too.
+            endedSent = -1
             quietUntil = now + 6000
             retryAt = now + 10_000
             app.seen(listOf(asSong))

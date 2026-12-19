@@ -10,6 +10,8 @@ const MAX_MEMBERS = 20;
 const MAX_QUEUE = 500;
 const MAX_MESSAGE = 64 * 1024;
 const IDLE_LIFETIME = 6 * 60 * 60 * 1000;   // a Jam nobody is in is forgotten after 6 hours
+const END_SLACK = 12;    // seconds: an "ended" report counts from this close to the end of the song
+const END_GRACE = 8;     // seconds past the end before the Jam moves on without any report
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -136,6 +138,7 @@ export class Jam {
     server.serializeAttachment({ member, name, platform, joined: Date.now() });
     if (member === this.state.host && name) this.state.hostName = name;
     await this.ctx.storage.deleteAlarm();
+    await this.scheduleEnd();
     server.send(JSON.stringify({ type: "welcome", you: member, host: member === this.state.host }));
     this.broadcast({ type: "joined", name });
     this.sendState();
@@ -254,6 +257,9 @@ export class Jam {
       case "ended":
         // Every player says so when the song finishes; the first one moves the Jam on.
         if (!current || msg.key !== current.key) return;
+        // A player whose stream broke off, or that jumped past the end while catching up, says "ended" early.
+        // Only believe it once the Jam's own clock is near the end of the song too.
+        if (!this.nearEnd(current, position())) return;
         if (s.index + 1 < s.queue.length) startAt(s.index + 1);
         else { s.index = s.queue.length; s.playing = false; s.pos = 0; s.updated = now; }
         break;
@@ -283,7 +289,23 @@ export class Jam {
     }
     s.version++;
     await this.save();
+    await this.scheduleEnd();
     this.sendState();
+  }
+
+  nearEnd(song, pos) {
+    return song.seconds > 0 ? pos >= song.seconds - END_SLACK : pos >= 20;
+  }
+
+  // In case nobody reports the end (every player stopped early, or all went quiet), the Jam moves on by itself.
+  async scheduleEnd() {
+    const s = this.state;
+    if (!s) return;
+    const song = s.queue[s.index];
+    if (!s.playing || !song || !(song.seconds > 0)) return;
+    if (!this.ctx.getWebSockets().some((ws) => ws.readyState === 1)) return;
+    const left = song.seconds - (s.pos + (Date.now() - s.updated) / 1000);
+    await this.ctx.storage.setAlarm(Date.now() + Math.max(0, left) * 1000 + END_GRACE * 1000);
   }
 
   async webSocketClose(ws) {
@@ -306,7 +328,22 @@ export class Jam {
   }
 
   async alarm() {
-    if (this.ctx.getWebSockets().some((ws) => ws.readyState === 1)) return;
+    if (this.ctx.getWebSockets().some((ws) => ws.readyState === 1)) {
+      const s = this.state;
+      const song = s && s.queue[s.index];
+      if (!song || !s.playing || !(song.seconds > 0)) return;
+      const now = Date.now();
+      const pos = s.pos + (now - s.updated) / 1000;
+      if (pos < song.seconds + END_GRACE - 1) { await this.scheduleEnd(); return; }
+      if (s.index + 1 < s.queue.length) { s.index++; s.pos = 0; s.playing = true; }
+      else { s.index = s.queue.length; s.playing = false; s.pos = 0; }
+      s.updated = now;
+      s.version++;
+      await this.save();
+      await this.scheduleEnd();
+      this.sendState();
+      return;
+    }
     this.state = null;
     await this.ctx.storage.deleteAll();
   }

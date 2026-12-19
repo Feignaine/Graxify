@@ -62,17 +62,29 @@ check(await host.until((st) => st.queue.length === 4), "guests can still add son
 
 host.send({ type: "play" });
 const key0 = host.state.queue[0].key;
+// Three players: one stream broke off early and says "ended" at 100 s of 258 s.
+guest2.send({ type: "ended", key: key0 });
+await sleep(400);
+check(host.state.index === 0, "an early \"ended\" (stream broke off) does not skip the song");
+host.send({ type: "seek", pos: 255 });
+check(await host.until((st) => st.pos === 255), "seek near the end");
 guest.send({ type: "ended", key: key0 });
 guest2.send({ type: "ended", key: key0 });
 check(await host.until((st) => st.index === 1 && st.playing), "song end moves on once (two reports)");
 await sleep(300);
 check(host.state.index === 1, "not skipped twice");
 
+// Nobody reports the end: the Jam moves on by itself a little after the song's length.
+const keyNow = host.state.queue[host.state.index].key;
+host.send({ type: "seek", pos: 95 });
+check(await host.until((st) => st.pos === 95), "seek near the end of the next song");
+check(await host.until((st) => st.queue[st.index] && st.queue[st.index].key !== keyNow, 20000), "the Jam moves on without any report");
+
 guest.ws.close();
 check(await host.until((st) => st.members.length === 2), "leaving updates the members");
 const back = member(code, "guest-1", "Budi");
 await back.open;
-check(await back.until((st) => st.queue.length === 4 && st.index === 1), "rejoining gets the whole state");
+check(await back.until((st) => st.queue.length === 4 && st.index === 2), "rejoining gets the whole state");
 const info = await (await fetch(`${BASE}/jam/${code}`)).json();
 check(info.host === "Host" && info.members === 3 && info.nowPlaying, "info for the join page");
 const missing = member("ZZZZZZ", "x", "x");

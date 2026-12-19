@@ -235,6 +235,8 @@ class JamSession:
         replay = player.stopped and playing and now >= self._retry_at and (seconds <= 0 or target < seconds - 2)
         if song.get("key") != self._playing_key or player.current is not track or replay:
             self._playing_key = song.get("key")
+            # Started again (the server didn't take an early "ended"): the real end gets reported too.
+            self._ended_sent = None
             self._quiet_until = now + 6
             self._retry_at = now + 10
             # Starting takes a moment; begin a little ahead so the song lines up sooner.
