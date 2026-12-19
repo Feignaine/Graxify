@@ -14,7 +14,8 @@ fun trf(key: String, vararg args: Any): String = String.format(tr(key), *args)
 /** Interface text in English and Bahasa Indonesia (the same two languages as the Windows version). */
 object Texts {
     fun get(language: String, key: String): String =
-        (if (language == "id") id[key] ?: ForYouTexts.id[key] else null) ?: en[key] ?: ForYouTexts.en[key] ?: key
+        (if (language == "id") id[key] ?: ForYouTexts.id[key] ?: UpdateTexts.id[key] else null)
+            ?: en[key] ?: ForYouTexts.en[key] ?: UpdateTexts.en[key] ?: key
 
     private val en = mapOf(
         "back" to "Back",

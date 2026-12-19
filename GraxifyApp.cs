@@ -3739,6 +3739,7 @@ internal sealed partial class PlayerWindow : Window
             discord.Configure(discordEnabled, discordAppId);
             RegisterDiscordLaunch();
             UpdateDiscordButton();
+            StartUpdateChecks();
         };
         SetUpTray();
         Closing += delegate(object sender, System.ComponentModel.CancelEventArgs closing)
@@ -5604,6 +5605,7 @@ internal sealed partial class PlayerWindow : Window
             site.Click += delegate { OpenUrl(AppInfo.ProjectUrl); };
         }
         AddSettingsRow("Graxify " + AppInfo.Version, T("settingsAboutHint"), site);
+        AddUpdateSettingsRow();
         Button data = MakeSettingsAction(T("settingsOpen"), false);
         data.Click += delegate
         {

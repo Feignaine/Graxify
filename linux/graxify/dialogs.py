@@ -382,5 +382,12 @@ class SettingsWindow(Gtk.Window):
         self._heading(page, t("settingsAbout"))
         self._row(page, "Graxify " + VERSION + " " + t("forLinux"), t("aboutHint"),
                   text_button("GitHub", lambda: open_location(PROJECT_URL), icon="web-browser-symbolic"))
+        updates = self.app.updates
+        if updates.available:
+            self._row(page, t("upCheck"), tf("upAvailable", updates.available), text_button(t("upShow"), updates.show))
+        else:
+            check = text_button(t("upCheckButton"), lambda: updates.check(True))
+            check.set_sensitive(not updates.checking)
+            self._row(page, t("upCheck"), t("upCheckHint"), check)
         where = self.app.paths.data + ("  (" + t("portable") + ")" if self.app.paths.portable else "")
         self._row(page, t("settingsData"), where, text_button(t("open"), lambda: open_location(self.app.paths.data)))

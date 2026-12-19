@@ -230,6 +230,7 @@ class Listening(private val app: AppState) {
     private var path: String? = null
     private var song: Song? = null
     private var heard = 0
+    private var lastPosition = 0L
 
     /** Called once a second. */
     fun tick() {
@@ -237,7 +238,11 @@ class Listening(private val app: AppState) {
         val item = player.current
         if (!player.isPlaying || item == null || player.isRadio) return
         val now = app.songOf(item) ?: return
-        if (now.path != path) {
+        val position = player.position
+        // The same song again from the start (repeat one, or played again): another play.
+        val again = now.path == path && heard >= 30 && position < 5000 && lastPosition > position + 20_000
+        lastPosition = position
+        if (now.path != path || again) {
             flush()
             path = now.path
             song = now

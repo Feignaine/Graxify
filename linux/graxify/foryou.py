@@ -108,6 +108,7 @@ class Listening:
         self.app = app
         self.track = None
         self.heard = 0
+        self.last_position = 0.0
         GLib.timeout_add_seconds(1, self._tick)
 
     def _tick(self):
@@ -115,7 +116,11 @@ class Listening:
         track = player.current
         if not player.playing or track is None or getattr(track, "is_radio", False):
             return True
-        if track is not self.track:
+        position = player.position()
+        # The same song again from the start (repeat one, or played again): another play.
+        again = track is self.track and self.heard >= 30 and position < 5 and self.last_position > position + 20
+        self.last_position = position
+        if track is not self.track or again:
             self.flush()
             self.track = track
             self.heard = 0

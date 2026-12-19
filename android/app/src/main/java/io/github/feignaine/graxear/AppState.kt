@@ -58,6 +58,7 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
     /** Plays counted here (for Home, mixes and Recap), and what mutuals see. */
     val plays = PlayLog(context.filesDir, scope)
     val social by lazy { Social(this, scope) }
+    val updater by lazy { Updater(this, scope) }
     private val listening = Listening(this)
 
     private var allSongs: List<Song> = emptyList()
@@ -182,6 +183,11 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
                 }
                 kotlinx.coroutines.delay(60_000)
             }
+        }
+        // A new Graxify: offered a little after starting, so it doesn't get in the way of opening the app.
+        scope.launch {
+            kotlinx.coroutines.delay(4000)
+            updater.check(force = false)
         }
         // Listening time is counted once a second while a song plays.
         scope.launch {
@@ -958,6 +964,9 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
 
     fun t(key: String): String = Texts.get(store.language, key)
 
+    /** The app is closing: the song being heard still counts. */
+    fun shutDown() = listening.flush()
+
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 }
 
@@ -966,5 +975,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         state.jam.shutDown()
+        state.shutDown()
     }
 }

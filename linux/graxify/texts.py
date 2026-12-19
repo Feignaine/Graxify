@@ -605,3 +605,18 @@ ID.update({
     "err-not-mutual": "Hanya mutual yang bisa diundang.", "err-not-owner": "Hanya pembuatnya yang bisa.",
     "err-no-collab": "Playlist itu sudah tidak ada.",
 })
+
+EN.update({
+    "upTitle": "Graxify %s is out", "upTextSite": "You have %s. Get the new version from the website.",
+    "upSite": "Open website", "upLater": "Later", "upFailed": "Could not check for updates. Check your internet connection.",
+    "upNone": "Graxify %s is the newest version.", "upCheck": "Check for updates",
+    "upCheckHint": "Graxify tells you when a new version is out.", "upAvailable": "Version %s is available",
+    "upCheckButton": "Check", "upShow": "Update",
+})
+ID.update({
+    "upTitle": "Graxify %s sudah keluar", "upTextSite": "Kamu memakai %s. Unduh versi baru dari situs.",
+    "upSite": "Buka situs", "upLater": "Nanti", "upFailed": "Tidak bisa memeriksa update. Periksa koneksi internetmu.",
+    "upNone": "Graxify %s sudah versi terbaru.", "upCheck": "Cek update",
+    "upCheckHint": "Graxify memberi tahu kalau ada versi baru.", "upAvailable": "Versi %s tersedia",
+    "upCheckButton": "Cek", "upShow": "Update",
+})

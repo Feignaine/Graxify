@@ -2,4 +2,6 @@
 <!-- Pictures made to share (Recap, now playing) are handed to other apps from here. -->
 <paths>
     <cache-path name="share" path="share/" />
+    <!-- A new version of the app, handed to Android's installer. -->
+    <cache-path name="updates" path="updates/" />
 </paths>

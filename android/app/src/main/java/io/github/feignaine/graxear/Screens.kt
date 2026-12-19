@@ -244,6 +244,7 @@ fun GraxifyApp(state: AppState) {
                 ) { PlayerScreen(state) }
             }
             PlaylistDialogs(state)
+            UpdateDialog(state)
         }
     }
 }
@@ -1215,6 +1216,11 @@ fun SettingsScreen(state: AppState) {
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(ProjectUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }) { Text("GitHub", color = GxText) }
             })
+            val update = state.updater.available
+            SettingRow(tr("upCheck"), if (update != null) trf("upAvailable", update.version) else null,
+                onClick = { if (update != null) state.updater.showing = true else state.updater.check(force = true) }, trailing = {
+                    if (state.updater.checking) CircularProgressIndicator(Modifier.size(20.dp), color = GxLime, strokeWidth = 2.dp)
+                })
             SettingRow(tr("discordNote"))
         }
     }

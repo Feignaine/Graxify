@@ -43,6 +43,7 @@ from . import history, imports, offline, youtube  # noqa: E402
 from .player import Player  # noqa: E402
 from .store import Paths, Settings  # noqa: E402
 from .tray import Tray, release_memory  # noqa: E402
+from .updates import Updates  # noqa: E402
 from .texts import t, tf  # noqa: E402
 from .views import (CoverGrid, SongTable, album_label, artist_label, collection_detail,  # noqa: E402
                     empty_state, icon_button, label, menu_item, page_header, placeholder, popup, text_button)
@@ -135,6 +136,7 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
         self.jam = JamSession(self)
         self.sleep = SleepTimer(self)
         self.listening = Listening(self)
+        self.updates = Updates(self)
         self.apply_tray()
         folders = self.settings["folders"]
         cached = [track for track in load_cache(self.paths.library).values()
@@ -158,6 +160,9 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
             if self.settings["folders"]:
                 self.rescan()
             selftest = os.environ.get("GRAXIFY_SELFTEST")
+            # A new Graxify is offered a little after starting (not while testing).
+            if not selftest and os.environ.get("GRAXIFY_NO_UPDATE_CHECK") != "1":
+                self.updates.start()
             if selftest:
                 from .selftest import SelfTest
                 SelfTest(self, selftest).start()

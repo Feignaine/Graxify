@@ -173,6 +173,7 @@ internal sealed partial class PlayerWindow
     // Listening time of the song playing now, so a play is only counted once it was really heard.
     private Track listenTrack;
     private double listenSeconds;
+    private double listenPosition;
     private DateTime listenTick = DateTime.MinValue;
 
     private bool IsHomeMode { get { return libraryMode == "Home"; } }
@@ -194,7 +195,11 @@ internal sealed partial class PlayerWindow
             listenTick = DateTime.MinValue;
             return;
         }
-        if (listenTrack != currentTrack)
+        double position = engine.Position.TotalSeconds;
+        // The same song again from the start (repeat one, or played again): another play.
+        bool again = listenTrack == currentTrack && listenSeconds >= 30 && position < 5 && listenPosition > position + 20;
+        listenPosition = position;
+        if (listenTrack != currentTrack || again)
         {
             FlushListening();
             listenTrack = currentTrack;
