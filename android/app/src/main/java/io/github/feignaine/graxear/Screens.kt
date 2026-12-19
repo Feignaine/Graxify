@@ -194,6 +194,8 @@ fun GraxifyApp(state: AppState) {
             // Back on the home page only hides the app, like other music players, so the lists
             // keep where they were scrolled to when it comes back.
             BackHandler(enabled = state.stack.size == 1) { (context as? Activity)?.moveTaskToBack(true) }
+            // On Library or Friends, Back goes to Home first.
+            BackHandler(enabled = state.stack.size == 1 && state.section != 0 && state.account.view == null) { state.section = 0 }
             // Every page keeps its scroll position while another page is open on top of it.
             val pages = rememberSaveableStateHolder()
             val kept = remember { mutableSetOf<String>() }

@@ -1805,6 +1805,8 @@ internal sealed class AudioEngine : IDisposable
     public event Action<Track> TrackStarted;
     public event Action Ended;
     public event Action<Exception> Failed;
+    // Where the song was when it failed, so it can go on from there.
+    public TimeSpan FailedAt { get; private set; }
     public event Action<Track, string> RadioTitle;
 
     // True while an online song or station is connecting.
@@ -1995,6 +1997,7 @@ internal sealed class AudioEngine : IDisposable
         {
             if (output != capturedOutput) return;
             Exception error = args.Exception;
+            if (error != null) FailedAt = Position;
             Stop();
             if (error != null)
             {
@@ -8372,9 +8375,24 @@ internal sealed partial class PlayerWindow : Window
 
     private void HandlePlaybackFailed(Exception error)
     {
+        Track track = currentTrack;
+        // A YouTube link that broke off mid-song (it expired while paused, or was refused): a new link, once, from the same place.
+        if (track != null && track.IsYouTube && (resumedPath != track.Path || DateTime.Now - resumedAt > TimeSpan.FromMinutes(1)))
+        {
+            resumedPath = track.Path;
+            resumedAt = DateTime.Now;
+            YouTubeMusic.Forget(YouTubeMusic.IdOf(track));
+            PlayOnline(track, engine.FailedAt, false, !InJam);
+            return;
+        }
         playButton.Content = "▶";
-        ShowPlaybackError(error);
+        // In a Jam the shared clock starts it again; elsewhere the next song plays, so one broken song doesn't stop the music.
+        if (track == null || InJam) ShowPlaybackError(error);
+        else HandleOpenFailure(track, error, true);
     }
+
+    private string resumedPath;
+    private DateTime resumedAt;
 
     private void ShowPlaybackError(Exception error)
     {

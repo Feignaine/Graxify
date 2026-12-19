@@ -182,24 +182,30 @@ class Quality(val codec: String, val bits: Int, val rate: Int, val lossless: Boo
             var bits = 0
             try {
                 val extractor = MediaExtractor()
-                extractor.setDataSource(context, song.uri, null)
-                for (i in 0 until extractor.trackCount) {
-                    val format = extractor.getTrackFormat(i)
-                    val type = format.getString(MediaFormat.KEY_MIME) ?: continue
-                    if (!type.startsWith("audio/")) continue
-                    mime = type
-                    if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-                    if (format.containsKey("bits-per-sample")) bits = format.getInteger("bits-per-sample")
-                    break
+                try {
+                    extractor.setDataSource(context, song.uri, null)
+                    for (i in 0 until extractor.trackCount) {
+                        val format = extractor.getTrackFormat(i)
+                        val type = format.getString(MediaFormat.KEY_MIME) ?: continue
+                        if (!type.startsWith("audio/")) continue
+                        mime = type
+                        if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                        if (format.containsKey("bits-per-sample")) bits = format.getInteger("bits-per-sample")
+                        break
+                    }
+                } finally {
+                    extractor.release()
                 }
-                extractor.release()
             } catch (e: Exception) { }
             if (bits == 0 && Build.VERSION.SDK_INT >= 31) try {
                 val retriever = MediaMetadataRetriever()
-                retriever.setDataSource(context, song.uri)
-                bits = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.toIntOrNull() ?: 0
-                if (rate == 0) rate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull() ?: 0
-                retriever.release()
+                try {
+                    retriever.setDataSource(context, song.uri)
+                    bits = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITS_PER_SAMPLE)?.toIntOrNull() ?: 0
+                    if (rate == 0) rate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_SAMPLERATE)?.toIntOrNull() ?: 0
+                } finally {
+                    retriever.release()
+                }
             } catch (e: Exception) { }
             val codec = when {
                 mime.contains("flac") -> "FLAC"
@@ -274,7 +280,8 @@ private fun recentSongs(state: AppState, log: List<PlayRecord>): List<Song> {
         if (out.size >= 14) break
     }
     if (out.size < 6) state.recentYouTube.filter { seen.add(it.path) }.take(14 - out.size).forEach { out += it }
-    return out
+    // The shelf keys cards by path: two plays leading to the same song must not show it twice.
+    return out.distinctBy { it.path }
 }
 
 private fun topArtists(log: List<PlayRecord>, days: Long): List<Pair<String, Int>> {
@@ -645,8 +652,16 @@ fun shareSong(state: AppState, song: Song?, title: String, artist: String, cover
 private fun loadBitmap(context: Context, uri: Uri?, size: Int): Bitmap? {
     if (uri == null) return null
     return try {
-        val stream = if (uri.scheme == "http" || uri.scheme == "https") URL(uri.toString()).openStream() else context.contentResolver.openInputStream(uri)
-        stream?.use { BitmapFactory.decodeStream(it) }?.let { Bitmap.createScaledBitmap(it, size, size, true) }
+        // A slow network must not keep the share sheet from opening.
+        val stream = if (uri.scheme == "http" || uri.scheme == "https") URL(uri.toString()).openConnection().apply {
+            connectTimeout = 8000
+            readTimeout = 8000
+        }.getInputStream() else context.contentResolver.openInputStream(uri)
+        val decoded = stream?.use { BitmapFactory.decodeStream(it) } ?: return null
+        // Covers that are not square (video thumbnails) are cut to the middle square instead of squashed.
+        val side = minOf(decoded.width, decoded.height)
+        val square = Bitmap.createBitmap(decoded, (decoded.width - side) / 2, (decoded.height - side) / 2, side, side)
+        Bitmap.createScaledBitmap(square, size, size, true)
     } catch (e: Exception) { null }
 }
 

@@ -4,6 +4,7 @@ import math
 import os
 import random
 import threading
+import time
 
 import gi
 
@@ -62,6 +63,7 @@ class Player(GObject.Object):
         self._errors = 0
         self._resolving = None
         self._retried = None
+        self._retried_at = 0.0
         self.playing = False
         self.stopped = True
         self.repeat = settings["repeat"] if settings["repeat"] in ("off", "all", "one") else "off"
@@ -571,9 +573,12 @@ class Player(GObject.Object):
             error, _debug = message.parse_error()
             self._pending = None
             track = self.current
-            if youtube.is_youtube(track) and self._retried is not track:
+            now = time.monotonic()
+            # A song that played fine for a while (and was then paused until its link ran out) gets a fresh try.
+            if youtube.is_youtube(track) and (self._retried is not track or now - self._retried_at > 60):
                 # The link may have run out or been refused once: ask for a new one.
                 self._retried = track
+                self._retried_at = now
                 youtube.forget(track.video_id)
                 position = self.position()
                 GLib.idle_add(self._reload, track, position)

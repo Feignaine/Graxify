@@ -52,6 +52,9 @@ class PlaybackService : MediaSessionService() {
     private var focusLostAt = 0L
     private var retriedLink: String? = null
     private var retries = 0
+    private var retriedAt = 0L
+    /** Songs skipped in a row because they could not play; stops a whole broken playlist from spinning. */
+    private var brokenInARow = 0
     private val callCheck = object : Runnable {
         override fun run() {
             checkCall()
@@ -107,25 +110,36 @@ class PlaybackService : MediaSessionService() {
                 retriedLink = null
             }
 
-            // A YouTube link expired or was refused: get a new one once and carry on where it stopped.
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) brokenInARow = 0
+            }
+
+            // A YouTube link expired or was refused: get a new one and carry on where it stopped.
+            // A song that still can't play is skipped, so one broken song doesn't stop the whole queue.
             override fun onPlayerError(error: PlaybackException) {
                 val uri = player.currentMediaItem?.localConfiguration?.uri ?: return
-                if (uri.scheme != YouTubeScheme) return
-                val id = uri.schemeSpecificPart
-                // A refused link (or "not a bot" while getting one): a new link first, then the other way to YouTube.
-                val code = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-                val refused = code in listOf(403, 410, 429) || error.cause is java.io.IOException ||
-                    error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
-                if (!refused) return
-                if (retriedLink != id) {
-                    retriedLink = id
-                    retries = 0
+                if (uri.scheme == YouTubeScheme) {
+                    val id = uri.schemeSpecificPart
+                    // A refused link (or "not a bot" while getting one): a new link first, then the other way to YouTube.
+                    val code = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                    val refused = code in listOf(403, 410, 429) || error.cause is java.io.IOException ||
+                        error.errorCode == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
+                    val now = SystemClock.elapsedRealtime()
+                    // A song that played fine for a while (and was then paused until its link expired) gets fresh tries.
+                    if (retriedLink != id || now - retriedAt > 60_000) {
+                        retriedLink = id
+                        retries = 0
+                    }
+                    if (refused && retries < 2) {
+                        retries++
+                        retriedAt = now
+                        YouTube.forget(id, switchWay = retries == 2)
+                        player.prepare()
+                        player.play()
+                        return
+                    }
                 }
-                if (retries >= 2) return
-                retries++
-                YouTube.forget(id, switchWay = retries == 2)
-                player.prepare()
-                player.play()
+                skipBroken()
             }
 
             override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -212,6 +226,14 @@ class PlaybackService : MediaSessionService() {
             if (player.volume < 1f) player.volume = 1f
             handler.postDelayed(sleepCheck, left - SleepFadeMs)
         }
+    }
+
+    private fun skipBroken() {
+        if (!player.playWhenReady || brokenInARow >= 5 || !player.hasNextMediaItem()) return
+        brokenInARow++
+        player.seekToNextMediaItem()
+        player.prepare()
+        player.play()
     }
 
     /** The current song first, then all others in random order. Otherwise songs "before" it would never play. */
