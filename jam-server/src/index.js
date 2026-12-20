@@ -106,7 +106,11 @@ async function webRadio(videoId) {
 }
 
 async function webAudio(videoId, request) {
+  const cacheKey = new Request(`https://graxify-audio-cache.invalid/${videoId}`);
   let cached = webAudioCache.get(videoId);
+  if (!cached) {
+    try { cached = await (await caches.default.match(cacheKey))?.json(); } catch (e) { }
+  }
   if (cached && Date.now() - cached.at > 60 * 60 * 1000) { webAudioCache.delete(videoId); cached = null; }
   if (!cached) {
     const base = musicBody({ clientName: "VISIONOS", clientVersion: VISION_VERSION, clientScreen: "WATCH", platform: "MOBILE", deviceMake: "Apple", deviceModel: VISION_MODEL, osName: "visionOS", osVersion: VISION_OS, hl: "en", gl: "US", utcOffsetMinutes: 0 });
@@ -126,6 +130,7 @@ async function webAudio(videoId, request) {
     if (!chosen) throw new Error(reply.playabilityStatus?.reason || "no-audio");
     cached = { url: chosen.url, mimeType: chosen.mimeType, at: Date.now() };
     webAudioCache.set(videoId, cached);
+    try { await caches.default.put(cacheKey, new Response(JSON.stringify(cached), { headers: { "Cache-Control": "public, max-age=3600", "Content-Type": "application/json" } })); } catch (e) { }
   }
   const u = new URL(cached.url);
   const range = request.headers.get("Range");
@@ -140,6 +145,7 @@ async function webAudio(videoId, request) {
   const upstream = await fetch(u, { headers: { "User-Agent": VISION_AGENT, ...(range && !total ? { Range: range } : {}) } });
   if (upstream.status === 403 || upstream.status === 410) {
     webAudioCache.delete(videoId);
+    try { await caches.default.delete(cacheKey); } catch (e) { }
     return json({ error: "Stream expired. Please retry the song." }, 502);
   }
   const headers = new Headers(CORS);
