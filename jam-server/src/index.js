@@ -113,21 +113,32 @@ async function webAudio(videoId, request) {
   base.racyCheckOk = true;
   const reply = await youtubePost(`player?t=${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}&id=${videoId}`, base, true);
   const available = reply.streamingData?.adaptiveFormats || [];
-  const chosen = [251, 250, 249, 140, 139].map(id => available.find(x => Number(x.itag) === id && x.url && x.audioTrack?.audioIsDefault !== false)).find(Boolean);
+  // Prefer AAC for broad Safari/iPhone support; Opus remains a fallback for clients without AAC.
+  const chosen = [140, 139, 251, 250, 249].map(id => available.find(x => Number(x.itag) === id && x.url && x.audioTrack?.audioIsDefault !== false)).find(Boolean);
   if (!chosen) throw new Error(reply.playabilityStatus?.reason || "no-audio");
   const u = new URL(chosen.url);
   const range = request.headers.get("Range");
-  if (range) {
-    const m = range.match(/^bytes=(\d+)-(\d*)$/);
-    const size = Number(u.searchParams.get("clen"));
-    if (m && size) u.searchParams.set("range", `${m[1]}-${m[2] || size - 1}`);
+  const rangeMatch = range?.match(/^bytes=(\d+)-(\d*)$/);
+  const total = Number(u.searchParams.get("clen")) || 0;
+  const start = rangeMatch ? Number(rangeMatch[1]) : 0;
+  const end = rangeMatch ? Math.min(rangeMatch[2] ? Number(rangeMatch[2]) : total - 1, total - 1) : total - 1;
+  if (rangeMatch && total) {
+    if (start >= total || end < start) return new Response(null, { status: 416, headers: { ...CORS, "Content-Range": `bytes */${total}`, "Content-Length": "0" } });
+    u.searchParams.set("range", `${start}-${end}`);
   }
-  const upstream = await fetch(u, { headers: { "User-Agent": VISION_AGENT, ...(range && !u.searchParams.has("range") ? { Range: range } : {}) } });
+  const upstream = await fetch(u, { headers: { "User-Agent": VISION_AGENT, ...(range && !total ? { Range: range } : {}) } });
   const headers = new Headers(CORS);
-  headers.set("Content-Type", upstream.headers.get("Content-Type") || "audio/webm");
-  for (const key of ["Content-Length", "Content-Range", "Accept-Ranges"]) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
+  headers.set("Content-Type", chosen.mimeType?.split(";")[0] || upstream.headers.get("Content-Type") || "audio/mp4");
+  if (rangeMatch && total) {
+    headers.set("Content-Length", String(end - start + 1));
+    headers.set("Content-Range", `bytes ${start}-${end}/${total}`);
+    headers.set("Accept-Ranges", "bytes");
+  } else {
+    for (const key of ["Content-Length", "Content-Range", "Accept-Ranges"]) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
+    if (total) headers.set("Accept-Ranges", "bytes");
+  }
   headers.set("Cache-Control", "no-store");
-  return new Response(upstream.body, { status: upstream.status, headers });
+  return new Response(upstream.body, { status: rangeMatch && total ? 206 : upstream.status, headers });
 }
 
 function json(data, status = 200) {
