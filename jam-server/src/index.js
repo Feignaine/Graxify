@@ -25,6 +25,8 @@ const VISION_MODEL = "RealityDevice17,1";
 const VISION_OS = "26.6.0.23O770";
 const SONGS_FILTER = "Eg-KAQwIARAAGAAgACgAMABqChAEEAUQAxAKEAk=";
 const VISION_AGENT = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)";
+let webVisitorCache = null;
+const webAudioCache = new Map();
 
 async function youtubePost(path, body, vision = false) {
   const headers = { "Content-Type": "application/json" };
@@ -104,19 +106,28 @@ async function webRadio(videoId) {
 }
 
 async function webAudio(videoId, request) {
-  const base = musicBody({ clientName: "VISIONOS", clientVersion: VISION_VERSION, clientScreen: "WATCH", platform: "MOBILE", deviceMake: "Apple", deviceModel: VISION_MODEL, osName: "visionOS", osVersion: VISION_OS, hl: "en", gl: "US", utcOffsetMinutes: 0 });
-  const visitor = await youtubePost("visitor_id", base, true);
-  base.context.client.visitorData = visitor.responseContext?.visitorData;
-  base.videoId = videoId;
-  base.cpn = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
-  base.contentCheckOk = true;
-  base.racyCheckOk = true;
-  const reply = await youtubePost(`player?t=${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}&id=${videoId}`, base, true);
-  const available = reply.streamingData?.adaptiveFormats || [];
-  // Prefer AAC for broad Safari/iPhone support; Opus remains a fallback for clients without AAC.
-  const chosen = [140, 139, 251, 250, 249].map(id => available.find(x => Number(x.itag) === id && x.url && x.audioTrack?.audioIsDefault !== false)).find(Boolean);
-  if (!chosen) throw new Error(reply.playabilityStatus?.reason || "no-audio");
-  const u = new URL(chosen.url);
+  let cached = webAudioCache.get(videoId);
+  if (cached && Date.now() - cached.at > 60 * 60 * 1000) { webAudioCache.delete(videoId); cached = null; }
+  if (!cached) {
+    const base = musicBody({ clientName: "VISIONOS", clientVersion: VISION_VERSION, clientScreen: "WATCH", platform: "MOBILE", deviceMake: "Apple", deviceModel: VISION_MODEL, osName: "visionOS", osVersion: VISION_OS, hl: "en", gl: "US", utcOffsetMinutes: 0 });
+    if (!webVisitorCache || Date.now() - webVisitorCache.at > 60 * 60 * 1000) {
+      const visitor = await youtubePost("visitor_id", base, true);
+      webVisitorCache = { value: visitor.responseContext?.visitorData, at: Date.now() };
+    }
+    base.context.client.visitorData = webVisitorCache.value;
+    base.videoId = videoId;
+    base.cpn = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+    base.contentCheckOk = true;
+    base.racyCheckOk = true;
+    const reply = await youtubePost(`player?t=${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}&id=${videoId}`, base, true);
+    const available = reply.streamingData?.adaptiveFormats || [];
+    // Prefer AAC for broad Safari/iPhone support; Opus remains a fallback for clients without AAC.
+    const chosen = [140, 139, 251, 250, 249].map(id => available.find(x => Number(x.itag) === id && x.url && x.audioTrack?.audioIsDefault !== false)).find(Boolean);
+    if (!chosen) throw new Error(reply.playabilityStatus?.reason || "no-audio");
+    cached = { url: chosen.url, mimeType: chosen.mimeType, at: Date.now() };
+    webAudioCache.set(videoId, cached);
+  }
+  const u = new URL(cached.url);
   const range = request.headers.get("Range");
   const rangeMatch = range?.match(/^bytes=(\d+)-(\d*)$/);
   const total = Number(u.searchParams.get("clen")) || 0;
@@ -127,8 +138,12 @@ async function webAudio(videoId, request) {
     u.searchParams.set("range", `${start}-${end}`);
   }
   const upstream = await fetch(u, { headers: { "User-Agent": VISION_AGENT, ...(range && !total ? { Range: range } : {}) } });
+  if (upstream.status === 403 || upstream.status === 410) {
+    webAudioCache.delete(videoId);
+    return json({ error: "Stream expired. Please retry the song." }, 502);
+  }
   const headers = new Headers(CORS);
-  headers.set("Content-Type", chosen.mimeType?.split(";")[0] || upstream.headers.get("Content-Type") || "audio/mp4");
+  headers.set("Content-Type", cached.mimeType?.split(";")[0] || upstream.headers.get("Content-Type") || "audio/mp4");
   if (rangeMatch && total) {
     headers.set("Content-Length", String(end - start + 1));
     headers.set("Content-Range", `bytes ${start}-${end}/${total}`);
