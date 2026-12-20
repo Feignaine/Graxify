@@ -19,6 +19,117 @@ const CORS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization",
 };
 
+const MUSIC_VERSION = "1.20260804.16.00";
+const VISION_VERSION = "1.04";
+const VISION_MODEL = "RealityDevice17,1";
+const VISION_OS = "26.6.0.23O770";
+const SONGS_FILTER = "Eg-KAQwIARAAGAAgACgAMABqChAEEAUQAxAKEAk=";
+const VISION_AGENT = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)";
+
+async function youtubePost(path, body, vision = false) {
+  const headers = { "Content-Type": "application/json" };
+  if (vision) {
+    headers["User-Agent"] = VISION_AGENT;
+    headers["X-Goog-Api-Format-Version"] = "2";
+  } else {
+    headers["User-Agent"] = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1";
+    headers.Origin = "https://music.youtube.com";
+    headers.Referer = "https://music.youtube.com/";
+    headers["X-YouTube-Client-Name"] = "67";
+    headers["X-YouTube-Client-Version"] = MUSIC_VERSION;
+  }
+  const response = await fetch(`https://${vision ? "youtubei.googleapis.com" : "music.youtube.com"}/youtubei/v1/${path}?prettyPrint=false`, {
+    method: "POST", headers, body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`upstream-${response.status}`);
+  return response.json();
+}
+
+function musicBody(client) {
+  return { context: { client, request: { internalExperimentFlags: [], useSsl: true }, user: { lockedSafetyMode: false } } };
+}
+function text(v) { return v == null ? "" : String(v).trim(); }
+function runs(v) { return Array.isArray(v) ? v.map(x => text(x.text)).join("").trim() : ""; }
+function duration(v) {
+  if (!/^\d+(?::\d+)+$/.test(v || "")) return 0;
+  return v.split(":").reduce((a, b) => a * 60 + Number(b), 0);
+}
+function track(id, title, byline, thumbs, length) {
+  const artists = [];
+  let album = "";
+  for (const part of byline || []) {
+    const kind = part.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType;
+    if (kind === "MUSIC_PAGE_TYPE_ARTIST" || kind === "MUSIC_PAGE_TYPE_USER_CHANNEL") artists.push(text(part.text));
+    else if (kind === "MUSIC_PAGE_TYPE_ALBUM") album = text(part.text);
+  }
+  if (!artists.length && byline?.[0]?.text) artists.push(text(byline[0].text));
+  const cover = (thumbs || []).at(-1)?.url || "";
+  return { id, title: title || id, artist: artists.join(", "), album, seconds: duration(length), cover: cover.replace(/=w\d+-h\d+.*$/, "=w544-h544-l90-rj") };
+}
+function parseSong(row) {
+  const columns = row?.flexColumns || [];
+  const titleRun = columns[0]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+  const id = row?.playlistItemData?.videoId || titleRun[0]?.navigationEndpoint?.watchEndpoint?.videoId;
+  if (!id) return null;
+  const title = runs(titleRun);
+  const byline = columns[1]?.musicResponsiveListItemFlexColumnRenderer?.text?.runs || [];
+  return track(id, title, byline, row.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails, "");
+}
+
+async function webSearch(query) {
+  const body = musicBody({ clientName: "WEB_REMIX", clientVersion: MUSIC_VERSION, hl: "id", gl: "ID", platform: "DESKTOP", utcOffsetMinutes: 0 });
+  body.query = query.slice(0, 120);
+  body.params = SONGS_FILTER;
+  const reply = await youtubePost("search", body);
+  const sections = reply.contents?.tabbedSearchResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.sectionListRenderer?.contents || [];
+  const shelf = sections.find(x => x.musicShelfRenderer)?.musicShelfRenderer;
+  return (shelf?.contents || []).map(x => parseSong(x.musicResponsiveListItemRenderer)).filter(Boolean).slice(0, 30);
+}
+
+async function webRadio(videoId) {
+  const body = musicBody({ clientName: "WEB_REMIX", clientVersion: MUSIC_VERSION, hl: "id", gl: "ID", platform: "DESKTOP", utcOffsetMinutes: 0 });
+  body.videoId = videoId;
+  body.playlistId = "RDAMVM" + videoId;
+  body.isAudioOnly = true;
+  const reply = await youtubePost("next", body);
+  const items = reply.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer?.tabs?.[0]?.tabRenderer?.content?.musicQueueRenderer?.content?.playlistPanelRenderer?.contents || [];
+  const songs = [];
+  for (const item of items) {
+    const v = item.playlistPanelVideoRenderer;
+    const id = v?.videoId;
+    if (!id || id === videoId || songs.some(x => x.id === id)) continue;
+    songs.push(track(id, runs(v.title?.runs), v.longBylineText?.runs || [], v.thumbnail?.thumbnails, runs(v.lengthText?.runs)));
+  }
+  return songs.slice(0, 20);
+}
+
+async function webAudio(videoId, request) {
+  const base = musicBody({ clientName: "VISIONOS", clientVersion: VISION_VERSION, clientScreen: "WATCH", platform: "MOBILE", deviceMake: "Apple", deviceModel: VISION_MODEL, osName: "visionOS", osVersion: VISION_OS, hl: "en", gl: "US", utcOffsetMinutes: 0 });
+  const visitor = await youtubePost("visitor_id", base, true);
+  base.context.client.visitorData = visitor.responseContext?.visitorData;
+  base.videoId = videoId;
+  base.cpn = crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+  base.contentCheckOk = true;
+  base.racyCheckOk = true;
+  const reply = await youtubePost(`player?t=${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}&id=${videoId}`, base, true);
+  const available = reply.streamingData?.adaptiveFormats || [];
+  const chosen = [251, 250, 249, 140, 139].map(id => available.find(x => Number(x.itag) === id && x.url && x.audioTrack?.audioIsDefault !== false)).find(Boolean);
+  if (!chosen) throw new Error(reply.playabilityStatus?.reason || "no-audio");
+  const u = new URL(chosen.url);
+  const range = request.headers.get("Range");
+  if (range) {
+    const m = range.match(/^bytes=(\d+)-(\d*)$/);
+    const size = Number(u.searchParams.get("clen"));
+    if (m && size) u.searchParams.set("range", `${m[1]}-${m[2] || size - 1}`);
+  }
+  const upstream = await fetch(u, { headers: { "User-Agent": VISION_AGENT, ...(range && !u.searchParams.has("range") ? { Range: range } : {}) } });
+  const headers = new Headers(CORS);
+  headers.set("Content-Type", upstream.headers.get("Content-Type") || "audio/webm");
+  for (const key of ["Content-Length", "Content-Range", "Accept-Ranges"]) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
+  headers.set("Cache-Control", "no-store");
+  return new Response(upstream.body, { status: upstream.status, headers });
+}
+
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", ...CORS } });
 }
@@ -43,6 +154,20 @@ export default {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     if (url.pathname === "/" || url.pathname === "/health") return json({ service: "graxify-jam", ok: true });
+    if (url.pathname === "/web/search" && request.method === "GET") {
+      const q = (url.searchParams.get("q") || "").trim();
+      if (q.length < 1) return json({ songs: [] });
+      try { return json({ songs: await webSearch(q) }); }
+      catch (error) { return json({ error: String(error.message || error).slice(0, 160) }, 502); }
+    }
+    if (url.pathname.match(/^\/web\/radio\/[A-Za-z0-9_-]{6,20}$/) && request.method === "GET") {
+      try { return json({ songs: await webRadio(url.pathname.split("/").pop()) }); }
+      catch (error) { return json({ error: String(error.message || error).slice(0, 160) }, 502); }
+    }
+    if (url.pathname.match(/^\/web\/audio\/[A-Za-z0-9_-]{6,20}$/) && request.method === "GET") {
+      try { return await webAudio(url.pathname.split("/").pop(), request); }
+      catch (error) { return json({ error: String(error.message || error).slice(0, 160) }, 502); }
+    }
     if (isAccountPath(url.pathname)) return handleAccounts(request, env, url, json);
 
     // POST /jam/new {member, name, platform} → {code}
