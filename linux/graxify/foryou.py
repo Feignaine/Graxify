@@ -204,16 +204,23 @@ class HomeFeed:
             return
         seeds = _seeds(app, log)
         artists = [name for name, _count in top_artists(log, 90)[:4]]
-        key = "|".join([t_.path for t_ in seeds] + artists)
+        current = app.player.current if getattr(app.player, "playing", False) else None
+        if current is None and log:
+            last = log[-1]
+            current = app.track_by_path(last.path)
+            if current is None and last.path.startswith(youtube.PREFIX):
+                vid = last.path[len(youtube.PREFIX):]
+                current = youtube.make(vid, last.title, last.artist, last.album, 0, 0,
+                                       "https://i.ytimg.com/vi/%s/hqdefault.jpg" % vid)
+        smart_key = current.path if current is not None else ""
+        key = "|".join([smart_key] + [t_.path for t_ in seeds] + artists)
         since = time.time() - self.fetched_at
-        # Every play can reorder the seeds a little: follow them at most every half hour.
-        if since < 6 * 3600 and (key == self.key or since < 1800):
+        # Refresh Smart listening as soon as its song changes; otherwise refresh the feed every six hours.
+        if since < 6 * 3600 and key == self.key:
             return
         self.loading = True
         heard = {r.path for r in log}
         heard_artists = {(r.artist or "").lower() for r in log}
-        fresh = ("lagu indonesia populer %d" if texts_language() == "id" else "popular songs %d") % datetime.date.today().year
-
         def work():
             from concurrent.futures import ThreadPoolExecutor
 
@@ -239,23 +246,21 @@ class HomeFeed:
             with ThreadPoolExecutor(max_workers=6) as pool:
                 stations = [c for c in pool.map(station, seeds) if c]
                 mixes = [c for c in pool.map(mix, artists) if c]
-            discover = _discover(stations + mixes, heard, heard_artists)
-            if len(discover) < 6:
-                # Nothing played yet: songs many listen to now, without the "Top hits 2026" compilations.
+            smart = []
+            if current is not None:
                 try:
-                    found, _more = youtube.search(fresh)
-                    discover = [t_ for t_ in found if not COMPILATION.search(t_.title or "")][:20]
+                    smart = youtube.similar_to(current)
                 except Exception:
                     pass
-            GLib.idle_add(finish, stations, mixes, discover)
+            GLib.idle_add(finish, stations, mixes, smart)
 
         def finish(stations, mixes, discover):
             self.loading = False
             self.key = key
+            self.discover = discover
             if stations or mixes or discover:
                 self.stations = stations or self.stations
                 self.mixes = mixes or self.mixes
-                self.discover = discover or self.discover
                 self.fetched_at = time.time()
             else:
                 self.fetched_at = time.time() - 5.5 * 3600  # offline: try again in half an hour

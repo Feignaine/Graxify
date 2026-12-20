@@ -128,7 +128,7 @@ internal static class HomeTexts
         { "hiRes", "Hi-Res" }, { "lossless", "Lossless" }, { "openPlayer", "Open the player (cover and lyrics)" },
         { "playAll", "▶ Play" },
         { "stations", "Radio for you" }, { "radioTag", "Radio" }, { "artistMixes", "Mixes of your artists" }, { "mixTag", "Mix" },
-        { "discover", "Discover something new" }, { "moods", "Pick a mood" }, { "hiResTile", "Hi-Res & offline" },
+        { "smart", "Smart listening" }, { "smartLine", "Like \u201C{0}\u201D, which you just played" }, { "moods", "Pick a mood" }, { "hiResTile", "Hi-Res & offline" },
         { "moodLoading", "Finding {0} songs…" }, { "moodFailed", "Couldn't load songs. Check the connection." },
         { "moodChill", "Chill" }, { "moodFocus", "Focus" }, { "moodWorkout", "Workout" }, { "moodSad", "Sad songs" },
         { "moodParty", "Party" }, { "moodAcoustic", "Acoustic" }, { "moodThrowback", "Throwback" }, { "moodIndie", "Indie" }
@@ -158,7 +158,7 @@ internal static class HomeTexts
         { "hiRes", "Hi-Res" }, { "lossless", "Lossless" }, { "openPlayer", "Buka pemutar (cover dan lirik)" },
         { "playAll", "▶ Putar" },
         { "stations", "Radio untukmu" }, { "radioTag", "Radio" }, { "artistMixes", "Mix dari artismu" }, { "mixTag", "Mix" },
-        { "discover", "Temukan yang baru" }, { "moods", "Pilih mood" }, { "hiResTile", "Hi-Res & offline" },
+        { "smart", "Smart listening" }, { "smartLine", "Mirip \u201C{0}\u201D yang baru kamu putar" }, { "moods", "Pilih mood" }, { "hiResTile", "Hi-Res & offline" },
         { "moodLoading", "Mencari lagu {0}…" }, { "moodFailed", "Lagu gagal dimuat. Cek koneksi." },
         { "moodChill", "Santai" }, { "moodFocus", "Fokus" }, { "moodWorkout", "Olahraga" }, { "moodSad", "Galau" },
         { "moodParty", "Pesta" }, { "moodAcoustic", "Akustik" }, { "moodThrowback", "Nostalgia" }, { "moodIndie", "Indie" }
@@ -350,12 +350,6 @@ internal sealed partial class PlayerWindow
         {
             homeStack.Children.Add(WelcomeCard());
             RefreshHomeFeed(log);
-            if (homeDiscover.Count > 0)
-            {
-                List<Track> popular = homeDiscover;
-                AddShelf(TH("discover"), popular.Select(track => Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
-                    delegate { StartPlayback(popular, track); }, delegate { StartPlayback(popular, track); })).ToList());
-            }
             homeStack.Children.Add(MoodGrid());
             return;
         }
@@ -368,6 +362,14 @@ internal sealed partial class PlayerWindow
 
         // Home is for streaming; songs on this computer (FLAC, Hi-Res) are one click away in the Library.
         RefreshHomeFeed(log);
+        FollowLatest();
+        if (homeSimilar.Count > 0)
+        {
+            List<Track> similar = homeSimilar;
+            AddShelf(TH("smart"), similar.Select(track => Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
+                delegate { StartPlayback(similar, track); }, delegate { StartPlayback(similar, track); })).ToList(),
+                String.Format(TH("smartLine"), homeSimilarTo));
+        }
         int tone = 0;
         if (homeStations.Count > 0) AddShelf(TH("stations"), homeStations.Select(card => FeedCard(card, TH("radioTag"), tone++)).ToList());
         if (homeArtistMixes.Count > 0) AddShelf(TH("artistMixes"), homeArtistMixes.Select(card => FeedCard(card, TH("mixTag"), tone++)).ToList());
@@ -375,12 +377,6 @@ internal sealed partial class PlayerWindow
         FrameworkElement banner = RecapBanner(log);
         if (banner != null) homeStack.Children.Add(banner);
 
-        if (homeDiscover.Count > 0)
-        {
-            List<Track> discover = homeDiscover;
-            AddShelf(TH("discover"), discover.Select(track => Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
-                delegate { StartPlayback(discover, track); }, delegate { StartPlayback(discover, track); })).ToList());
-        }
         homeStack.Children.Add(MoodGrid());
     }
 
@@ -490,7 +486,7 @@ internal sealed partial class PlayerWindow
     }
 
     // A heading with ‹ › on the right, then one row of cards that slides sideways.
-    private void AddShelf(string title, IEnumerable<FrameworkElement> cards)
+    private void AddShelf(string title, IEnumerable<FrameworkElement> cards, string subtitle = null)
     {
         StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(-10, 0, 0, 0) };
         foreach (FrameworkElement card in cards) row.Children.Add(card);
@@ -511,8 +507,21 @@ internal sealed partial class PlayerWindow
 
         Grid heading = new Grid { Margin = new Thickness(0, 22, 0, 10) };
         TextBlock text = MakeText(title, 19, "#F2F2F4", FontWeights.SemiBold);
-        text.VerticalAlignment = VerticalAlignment.Center;
-        heading.Children.Add(text);
+        if (String.IsNullOrEmpty(subtitle))
+        {
+            text.VerticalAlignment = VerticalAlignment.Center;
+            heading.Children.Add(text);
+        }
+        else
+        {
+            StackPanel titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 90, 0) };
+            titles.Children.Add(text);
+            TextBlock line = MakeText(subtitle, 12.5, "#A29EB6", null);
+            line.TextTrimming = TextTrimming.CharacterEllipsis;
+            line.Margin = new Thickness(0, 2, 0, 0);
+            titles.Children.Add(line);
+            heading.Children.Add(titles);
+        }
         StackPanel arrows = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
         Button back = ShelfArrow("‹");
         Button forward = ShelfArrow("›");
@@ -765,7 +774,10 @@ internal sealed partial class PlayerWindow
 
     private List<HomeFeedCard> homeStations = new List<HomeFeedCard>();
     private List<HomeFeedCard> homeArtistMixes = new List<HomeFeedCard>();
-    private List<Track> homeDiscover = new List<Track>();
+    private List<Track> homeSimilar = new List<Track>();
+    private string homeSimilarTo = "";
+    private string homeSimilarSeed = "";
+    private bool homeSimilarBusy;
     private DateTime homeFeedAt = DateTime.MinValue;
     private string homeFeedKey = "";
     private bool homeFeedLoading;
@@ -816,11 +828,6 @@ internal sealed partial class PlayerWindow
         // Every play can reorder the seeds a little: follow them at most every half hour.
         if (since < TimeSpan.FromHours(6) && (key == homeFeedKey || since < TimeSpan.FromMinutes(30))) return;
         homeFeedLoading = true;
-        HashSet<string> heard = new HashSet<string>(log.Select(r => r.Path), StringComparer.Ordinal);
-        HashSet<string> heardArtists = new HashSet<string>(log.Select(r => r.Artist ?? ""), StringComparer.CurrentCultureIgnoreCase);
-        string region = "";
-        try { region = RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch (ArgumentException) { }
-        string freshQuery = language == "id" || region == "ID" ? "lagu indonesia populer " + DateTime.Now.Year : "popular songs " + DateTime.Now.Year;
         ThreadPool.QueueUserWorkItem(delegate
         {
             List<System.Threading.Tasks.Task<HomeFeedCard>> radioJobs = seeds.Select(seed => System.Threading.Tasks.Task.Factory.StartNew(delegate
@@ -847,22 +854,14 @@ internal sealed partial class PlayerWindow
             })).ToList();
             List<HomeFeedCard> stations = radioJobs.Select(job => job.Result).Where(card => card != null).ToList();
             List<HomeFeedCard> mixes = mixJobs.Select(job => job.Result).Where(card => card != null).ToList();
-            List<Track> discover = Discover(stations.Concat(mixes).ToList(), heard, heardArtists);
-            if (discover.Count < 6)
-            {
-                // Nothing played yet: songs many listen to now, without the "Top hits 2026" compilations.
-                try { discover = YouTubeMusic.Search(freshQuery).Tracks.Where(t => !Compilation.IsMatch(t.Title ?? "")).Take(20).ToList(); }
-                catch (Exception) { }
-            }
             Dispatcher.BeginInvoke(new Action(delegate
             {
                 homeFeedLoading = false;
                 homeFeedKey = key;
-                if (stations.Count > 0 || mixes.Count > 0 || discover.Count > 0)
+                if (stations.Count > 0 || mixes.Count > 0)
                 {
                     if (stations.Count > 0) homeStations = stations;
                     if (mixes.Count > 0) homeArtistMixes = mixes;
-                    if (discover.Count > 0) homeDiscover = discover;
                     homeFeedAt = DateTime.UtcNow;
                 }
                 else homeFeedAt = DateTime.UtcNow.AddHours(-5.5); // offline: try again in half an hour
@@ -871,25 +870,44 @@ internal sealed partial class PlayerWindow
         });
     }
 
-    // Songs from the radios and mixes not played yet, taking turns between them, one per artist, new artists first.
-    private static List<Track> Discover(List<HomeFeedCard> cards, HashSet<string> heard, HashSet<string> heardArtists)
+    // Smart listening: the radio of the song played last, without songs already heard. Follows every new song.
+    private void FollowLatest()
     {
-        List<List<Track>> lists = cards.Select(card => card.Songs.Skip(1).Where(t => !heard.Contains(t.Path)).ToList()).ToList();
-        List<Track> result = new List<Track>();
-        HashSet<string> artists = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
-        for (int round = 0; round < 30 && result.Count < 20; round++)
+        Track seed = recentYouTube.FirstOrDefault(t => t.IsYouTube);
+        if (seed == null || seed.Path == homeSimilarSeed || homeSimilarBusy) return;
+        homeSimilarBusy = true;
+        homeSimilar = new List<Track>();
+        homeSimilarTo = seed.Title ?? "";
+        HashSet<string> heard = new HashSet<string>(PlayLog.All.Select(r => r.Path), StringComparer.Ordinal);
+        ThreadPool.QueueUserWorkItem(delegate
         {
-            foreach (List<Track> list in lists)
+            List<Track> songs = new List<Track>();
+            try { songs = YouTubeMusic.Radio(seed); } catch (Exception) { }
+            HashSet<string> seen = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+            List<Track> fresh = songs.Where(t => t.Path != seed.Path && !heard.Contains(t.Path) && !Compilation.IsMatch(t.Title ?? "")
+                && seen.Add(SongKey(t))).Take(20).ToList();
+            // Too few new songs: known ones from that radio too, rather than nothing.
+            List<Track> list = fresh.Count >= 6 ? fresh : fresh.Concat(songs.Where(t => t.Path != seed.Path && !fresh.Contains(t))).Take(20).ToList();
+            Dispatcher.BeginInvoke(new Action(delegate
             {
-                Track song = list.FirstOrDefault(t => !artists.Contains(t.Artist ?? ""));
-                if (song == null) continue;
-                list.Remove(song);
-                if (heardArtists.Contains(song.Artist ?? "") && round < 10) continue;
-                artists.Add(song.Artist ?? "");
-                result.Add(song);
-            }
-        }
-        return result.Take(20).ToList();
+                homeSimilarBusy = false;
+                if (list.Count > 0)
+                {
+                    homeSimilar = list;
+                    homeSimilarSeed = seed.Path;
+                }
+                if (IsHomeMode) RenderHome();
+                Track latest = recentYouTube.FirstOrDefault(t => t.IsYouTube);
+                if (latest == null || latest.Path != seed.Path) FollowLatest();
+            }));
+        });
+    }
+
+    private static string SongKey(Track t)
+    {
+        string title = (t.Title ?? "").ToLowerInvariant();
+        int cut = title.IndexOf(" (", StringComparison.Ordinal);
+        return (cut > 0 ? title.Substring(0, cut) : title).Trim() + "|" + (t.Artist ?? "").ToLowerInvariant();
     }
 
     private static string ArtistNames(List<Track> songs)

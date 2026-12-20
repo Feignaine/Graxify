@@ -12,7 +12,6 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
 
 /** A station or mix on Home: a name, a few of its artists and its songs (streamed). */
 class FeedCard(val title: String, val artists: String, val songs: List<Song>) {
@@ -24,7 +23,7 @@ class Mood(val key: String, val query: String, val tint: Long, val queryId: Stri
 
 /**
  * The online part of Home: song radios from what you play most, mixes around your top artists,
- * and new songs, all streamed from YouTube Music. Kept on disk, so Home shows them at once, and
+ * and songs like the one you just played, all streamed from YouTube Music. Kept on disk, so Home shows them at once, and
  * fetched again a few times a day.
  */
 class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
@@ -32,7 +31,10 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
         private set
     var mixes by mutableStateOf<List<FeedCard>>(emptyList())
         private set
-    var fresh by mutableStateOf<List<Song>>(emptyList())
+    /** Smart listening: songs like the one you played last, without ones you know. */
+    var similar by mutableStateOf<List<Song>>(emptyList())
+        private set
+    var similarTo by mutableStateOf("")
         private set
     var loading by mutableStateOf(false)
         private set
@@ -40,16 +42,19 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
     private val file = File(app.context.filesDir, "home-shelves.json")
     private var fetchedAt = 0L
     private var seedsUsed = ""
+    private var similarSeed = ""
+    private var similarBusy = false
 
     init {
         scope.launch {
             val saved = withContext(Dispatchers.IO) { read() }
-            if (saved != null && stations.isEmpty() && mixes.isEmpty() && fresh.isEmpty()) {
+            if (saved != null && stations.isEmpty() && mixes.isEmpty()) {
                 stations = saved.first
                 mixes = saved.second
-                fresh = saved.third
+                if (similar.isEmpty()) similar = saved.third
             }
             refresh()
+            followLatest()
         }
     }
 
@@ -69,17 +74,50 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
                 // A failed fetch (offline, YouTube busy) keeps what was shown.
                 if (result.first.isNotEmpty()) stations = result.first
                 if (result.second.isNotEmpty()) mixes = result.second
-                if (result.third.isNotEmpty()) fresh = result.third
-                if (result.first.isNotEmpty() || result.second.isNotEmpty() || result.third.isNotEmpty()) {
+                if (result.first.isNotEmpty() || result.second.isNotEmpty()) {
                     fetchedAt = System.currentTimeMillis()
                     seedsUsed = key
-                    val text = write(stations, mixes, fresh)
-                    withContext(Dispatchers.IO) { try { file.writeSafely(text) } catch (e: Exception) { } }
+                    save()
                 }
             } finally {
                 loading = false
             }
         }
+    }
+
+    /** Follows the song you played last: its radio, minus what you already know, becomes Smart listening. */
+    fun followLatest() {
+        val seed = app.recentYouTube.firstOrNull { it.youtube } ?: return
+        if (seed.path == similarSeed || similarBusy) return
+        similarBusy = true
+        similar = emptyList()
+        similarTo = seed.title
+        scope.launch {
+            try {
+                val songs = withContext(Dispatchers.IO) { try { YouTube.radio(seed) } catch (e: Exception) { emptyList() } }
+                val heard = app.plays.all.mapTo(HashSet()) { it.path }
+                val seen = HashSet<String>()
+                val picked = songs.filter { it.path != seed.path && it.path !in heard && !Compilation.containsMatchIn(it.title) }
+                    .filter { seen.add(it.title.lowercase().substringBefore(" (").trim() + "|" + it.artist.lowercase()) }
+                    .take(20)
+                // Too few new songs: also show ones you know from that radio rather than nothing.
+                val list = if (picked.size >= 6) picked else (picked + songs.filter { it.path != seed.path && it !in picked }).take(20)
+                if (list.isNotEmpty()) {
+                    similar = list
+                    similarTo = seed.title
+                    similarSeed = seed.path
+                    save()
+                }
+            } finally {
+                similarBusy = false
+                if (app.recentYouTube.firstOrNull { it.youtube }?.path != seed.path) followLatest()
+            }
+        }
+    }
+
+    private suspend fun save() {
+        val text = write(stations, mixes, similar)
+        withContext(Dispatchers.IO) { try { file.writeSafely(text) } catch (e: Exception) { } }
     }
 
     /** Plays songs for a mood (searched now, as moods aren't kept). */
@@ -115,7 +153,7 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
             .sortedByDescending { it.size }.map { it.first().artist }.take(4)
     }
 
-    private suspend fun fetch(seeds: List<Song>, artists: List<String>): Triple<List<FeedCard>, List<FeedCard>, List<Song>> =
+    private suspend fun fetch(seeds: List<Song>, artists: List<String>): Pair<List<FeedCard>, List<FeedCard>> =
         kotlinx.coroutines.coroutineScope {
             val radios = seeds.map { seed ->
                 async {
@@ -136,54 +174,18 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
                     } catch (e: Exception) { null }
                 }
             }
-            val stationCards = radios.awaitAll().filterNotNull()
-            val mixCards = artistMixes.awaitAll().filterNotNull()
-            var discover = discover(stationCards + mixCards)
-            // Nothing played yet: songs many listen to now, without the "Top hits 2026" compilations.
-            if (discover.size < 6) discover = try {
-                YouTube.search(freshQuery()).songs.filterNot { Compilation.containsMatchIn(it.title) }.take(20)
-            } catch (e: Exception) { emptyList() }
-            Triple(stationCards, mixCards, discover)
+            Pair(radios.awaitAll().filterNotNull(), artistMixes.awaitAll().filterNotNull())
         }
-
-    /** Songs from the radios and mixes you haven't played yet, taking turns between them, one per artist. */
-    private fun discover(cards: List<FeedCard>): List<Song> {
-        val heard = app.plays.all.mapTo(HashSet()) { it.path }
-        val heardArtists = app.plays.all.mapTo(HashSet()) { it.artist.lowercase() }
-        val lists = cards.map { card -> card.songs.drop(1).filter { it.path !in heard }.toMutableList() }
-        val out = ArrayList<Song>()
-        val artists = HashSet<String>()
-        var round = 0
-        while (out.size < 20 && round < 30) {
-            for (list in lists) {
-                val song = list.firstOrNull { it.artist.lowercase() !in artists } ?: continue
-                list.remove(song)
-                val artist = song.artist.lowercase()
-                // New artists first: the point is to find someone new.
-                if (artist in heardArtists && round < 10) continue
-                artists += artist
-                out += song
-            }
-            round++
-        }
-        return out.take(20)
-    }
 
     private fun names(songs: List<Song>): String =
         songs.map { it.artist.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.take(4).joinToString(", ")
 
-    private fun freshQuery(): String {
-        val year = java.time.LocalDate.now().year
-        val country = Locale.getDefault().country
-        return if (country == "ID" || app.store.language == "id") "lagu indonesia populer $year" else "popular songs $year"
-    }
-
-    private fun write(stations: List<FeedCard>, mixes: List<FeedCard>, fresh: List<Song>): String {
+    private fun write(stations: List<FeedCard>, mixes: List<FeedCard>, similar: List<Song>): String {
         fun cards(list: List<FeedCard>) = JSONArray().apply {
             list.forEach { put(JSONObject().put("title", it.title).put("artists", it.artists).put("songs", JSONArray(YouTube.toJson(it.songs)))) }
         }
         return JSONObject().put("at", fetchedAt).put("key", seedsUsed).put("stations", cards(stations)).put("mixes", cards(mixes))
-            .put("fresh", JSONArray(YouTube.toJson(fresh))).toString()
+            .put("similar", JSONArray(YouTube.toJson(similar))).put("similarTo", similarTo).put("similarSeed", similarSeed).toString()
     }
 
     private fun read(): Triple<List<FeedCard>, List<FeedCard>, List<Song>>? = try {
@@ -196,7 +198,9 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
             }
             fetchedAt = o.optLong("at")
             seedsUsed = o.optString("key")
-            Triple(cards(o.optJSONArray("stations")), cards(o.optJSONArray("mixes")), YouTube.fromJson(o.optJSONArray("fresh")?.toString() ?: "[]"))
+            similarSeed = o.optString("similarSeed")
+            similarTo = o.optString("similarTo")
+            Triple(cards(o.optJSONArray("stations")), cards(o.optJSONArray("mixes")), YouTube.fromJson(o.optJSONArray("similar")?.toString() ?: "[]"))
         }
     } catch (e: Exception) { null }
 

@@ -325,6 +325,8 @@ fun ForYouScreen(state: AppState) {
     LaunchedEffect(Unit) { state.social.loadActivity() }
     val feed = state.feed
     LaunchedEffect(version) { feed.refresh() }
+    // Each new song you play brings its own Smart listening row.
+    LaunchedEffect(state.recentYouTube.firstOrNull()?.path) { feed.followLatest() }
     val friends = state.social.friendsNow
     val recent = remember(version, state.library, state.recentYouTube) { recentSongs(state, log) }
     val newUser = log.isEmpty() && state.recentYouTube.isEmpty()
@@ -349,6 +351,16 @@ fun ForYouScreen(state: AppState) {
                 }
             }
         }
+        if (feed.similar.isNotEmpty()) item {
+            Text(tr("hfSmart"), color = GxText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 18.dp))
+            if (feed.similarTo.isNotEmpty()) Text(trf("hfSmartLine", feed.similarTo), color = GxMuted, fontSize = 13.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp))
+            LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(feed.similar, key = { it.path }) { song ->
+                    ShelfCard(song.artworkUri, song.title, artistLabel(song.artist)) { state.player.play(feed.similar, feed.similar.indexOf(song)) }
+                }
+            }
+        }
         if (feed.stations.isNotEmpty()) item {
             Shelf(tr("hfStations")) {
                 items(feed.stations.size) { i -> FeedTile(feed.stations[i], tr("hfRadio"), i) { state.player.play(feed.stations[i].songs) } }
@@ -360,14 +372,7 @@ fun ForYouScreen(state: AppState) {
             }
         }
         item { RecapBanner(state, log) }
-        if (feed.fresh.isNotEmpty()) item {
-            Shelf(tr("hfFresh")) {
-                items(feed.fresh, key = { it.path }) { song ->
-                    ShelfCard(song.artworkUri, song.title, artistLabel(song.artist)) { state.player.play(feed.fresh, feed.fresh.indexOf(song)) }
-                }
-            }
-        }
-        if (feed.loading && feed.stations.isEmpty() && feed.fresh.isEmpty()) item {
+        if (feed.loading && feed.stations.isEmpty() && feed.similar.isEmpty()) item {
             Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = GxLime, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
             }
@@ -720,16 +725,78 @@ private fun background(canvas: Canvas, w: Int, h: Int) {
     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
 }
 
+/** The colour of a cover, made deep enough that white text stays easy to read on it. */
+private fun coverTint(cover: Bitmap?): Int {
+    if (cover == null) return 0xFF3A3160.toInt()
+    val small = Bitmap.createScaledBitmap(cover, 24, 24, true)
+    // Average the colourful pixels; near-white and near-black ones (snow, borders) say little about the cover.
+    var r = 0L; var g = 0L; var b = 0L; var n = 0L
+    val hsv = FloatArray(3)
+    for (y in 0 until 24) for (x in 0 until 24) {
+        val c = small.getPixel(x, y)
+        android.graphics.Color.colorToHSV(c, hsv)
+        val weight = if (hsv[1] > 0.25f && hsv[2] > 0.2f) 4 else 1
+        r += android.graphics.Color.red(c) * weight; g += android.graphics.Color.green(c) * weight; b += android.graphics.Color.blue(c) * weight; n += weight
+    }
+    android.graphics.Color.colorToHSV(android.graphics.Color.rgb((r / n).toInt(), (g / n).toInt(), (b / n).toInt()), hsv)
+    hsv[1] = if (hsv[1] < 0.12f) hsv[1] else hsv[1].coerceIn(0.45f, 0.8f)
+    hsv[2] = 0.52f
+    return android.graphics.Color.HSVToColor(hsv)
+}
+
+private fun darker(color: Int, factor: Float): Int {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(color, hsv)
+    hsv[2] *= factor
+    return android.graphics.Color.HSVToColor(hsv)
+}
+
+/** A full story picture (9:16): the cover's colour fills the screen, the song floats in the middle. */
 private fun drawSong(context: Context, title: String, artist: String, cover: Uri?, quality: Quality?, line: String): Bitmap {
-    val size = 1080
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val w = 1080
+    val h = 1920
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    background(canvas, size, size)
-    canvas.picture(loadBitmap(context, cover, 600), RectF(240f, 120f, 840f, 720f), 36f)
-    canvas.text(title, 540f, 820f, paint(0xFFF2F2F4.toInt(), 58f, true), 940f, center = true)
-    canvas.text(artist, 540f, 885f, paint(0xFFD4CCF5.toInt(), 40f), 940f, center = true)
-    val bottom = listOfNotNull(line, quality?.let { (if (it.hiRes) "Hi-Res · " else if (it.lossless) "Lossless · " else "") + it.text }).joinToString("   ·   ")
-    canvas.text(bottom, 540f, 1000f, paint(0xFFAFA2EC.toInt(), 30f, true), 980f, center = true)
+    val art = loadBitmap(context, cover, 760)
+    val tint = coverTint(art)
+    val fill = Paint()
+    fill.shader = LinearGradient(0f, 0f, w * 0.3f, h.toFloat(), intArrayOf(tint, darker(tint, 0.55f), 0xFF0F0E17.toInt()),
+        floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
+    // A soft light behind the cover.
+    val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    glow.shader = android.graphics.RadialGradient(540f, 760f, 620f, intArrayOf(0x40FFFFFF, 0x00FFFFFF), null, Shader.TileMode.CLAMP)
+    canvas.drawCircle(540f, 760f, 620f, glow)
+
+    val coverRect = RectF(160f, 380f, 920f, 1140f)
+    val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66000000; maskFilter = android.graphics.BlurMaskFilter(40f, android.graphics.BlurMaskFilter.Blur.NORMAL) }
+    canvas.drawRoundRect(RectF(coverRect.left, coverRect.top + 24f, coverRect.right, coverRect.bottom + 24f), 40f, 40f, shadow)
+    canvas.picture(art, coverRect, 40f)
+
+    canvas.text(title, 540f, 1270f, paint(0xFFFFFFFF.toInt(), 64f, true), 900f, center = true)
+    canvas.text(artist, 540f, 1345f, paint(0xDDFFFFFF.toInt(), 44f), 900f, center = true)
+    val badge = quality?.let { if (it.hiRes) "HI-RES  ·  " + it.text else if (it.lossless) "LOSSLESS  ·  " + it.text else null }
+    if (badge != null) canvas.text(badge, 540f, 1420f, paint(0xFFD4CCF5.toInt(), 30f, true), 900f, center = true)
+
+    // Graxify logo and "Listening on Graxify" near the bottom, in a quiet pill.
+    val label = paint(0xFFFFFFFF.toInt(), 34f, true)
+    val textWidth = minOf(label.measureText(line), 760f)
+    val icon = 64f
+    val pillWidth = icon + 24f + textWidth + 56f
+    val pill = RectF(540f - pillWidth / 2, 1660f, 540f + pillWidth / 2, 1760f)
+    canvas.drawRoundRect(pill, 50f, 50f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33000000 })
+    val iconRect = RectF(pill.left + 18f, pill.top + 18f, pill.left + 18f + icon, pill.top + 18f + icon)
+    try {
+        val logo = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_foreground)
+        if (logo != null) {
+            canvas.drawRoundRect(iconRect, 16f, 16f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.ic_launcher_background) })
+            // Adaptive icon art keeps its logo inside the middle two thirds.
+            val cut = (logo.width * 0.19f).toInt()
+            val inner = Bitmap.createBitmap(logo, cut, cut, logo.width - 2 * cut, logo.height - 2 * cut)
+            canvas.picture(inner, iconRect, 16f)
+        }
+    } catch (e: Exception) { }
+    canvas.text(line, iconRect.right + 24f, pill.centerY() + 12f, label, 760f)
     return bitmap
 }
 
@@ -833,7 +900,7 @@ object ForYouTexts {
         "fyWelcome" to "Welcome to Graxify", "fyWelcomeText" to "Start with a mood below or search any song. Home fills with radios and mixes as you listen.",
         "fyOpenOnline" to "Search songs",
         "hfStations" to "Radio for you", "hfRadio" to "Radio", "hfMixes" to "Mixes of your artists", "hfMix" to "Mix",
-        "hfFresh" to "Discover something new", "hfMoods" to "Pick a mood", "hfLoading" to "Finding %s songs…", "hfFailed" to "Couldn't load songs. Check the connection.",
+        "hfSmart" to "Smart listening", "hfSmartLine" to "Like “%s”, which you just played", "hfMoods" to "Pick a mood", "hfLoading" to "Finding %s songs…", "hfFailed" to "Couldn't load songs. Check the connection.",
         "hfChill" to "Chill", "hfFocus" to "Focus", "hfWorkout" to "Workout", "hfSad" to "Sad songs", "hfParty" to "Party",
         "hfAcoustic" to "Acoustic", "hfThrowback" to "Throwback", "hfIndie" to "Indie",
         "hfHiRes" to "Hi-Res & offline",
@@ -863,7 +930,7 @@ object ForYouTexts {
         "fyWelcome" to "Selamat datang di Graxify", "fyWelcomeText" to "Mulai dari mood di bawah atau cari lagu apa saja. Beranda terisi radio dan mix seiring kamu mendengarkan.",
         "fyOpenOnline" to "Cari lagu",
         "hfStations" to "Radio untukmu", "hfRadio" to "Radio", "hfMixes" to "Mix dari artismu", "hfMix" to "Mix",
-        "hfFresh" to "Temukan yang baru", "hfMoods" to "Pilih mood", "hfLoading" to "Mencari lagu %s…", "hfFailed" to "Lagu gagal dimuat. Cek koneksi.",
+        "hfSmart" to "Smart listening", "hfSmartLine" to "Mirip “%s” yang baru kamu putar", "hfMoods" to "Pilih mood", "hfLoading" to "Mencari lagu %s…", "hfFailed" to "Lagu gagal dimuat. Cek koneksi.",
         "hfChill" to "Santai", "hfFocus" to "Fokus", "hfWorkout" to "Olahraga", "hfSad" to "Galau", "hfParty" to "Pesta",
         "hfAcoustic" to "Akustik", "hfThrowback" to "Nostalgia", "hfIndie" to "Indie",
         "hfHiRes" to "Hi-Res & offline",

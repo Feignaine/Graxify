@@ -1002,6 +1002,7 @@ internal sealed partial class PlayerWindow
         recentYouTube.Remove(currentTrack);
         recentYouTube.Insert(0, currentTrack);
         if (recentYouTube.Count > RecentLimit) recentYouTube.RemoveRange(RecentLimit, recentYouTube.Count - RecentLimit);
+        FollowLatest();
         saveTimer.Stop();
         saveTimer.Start();
     }
