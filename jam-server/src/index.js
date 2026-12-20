@@ -23,6 +23,7 @@ const MUSIC_VERSION = "1.20260804.16.00";
 const VISION_VERSION = "1.04";
 const VISION_MODEL = "RealityDevice17,1";
 const VISION_OS = "26.6.0.23O770";
+const MUSIC_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
 const SONGS_FILTER = "Eg-KAQwIARAAGAAgACgAMABqChAEEAUQAxAKEAk=";
 const VISION_AGENT = "com.google.visionos.youtube/1.04(RealityDevice17,1; U; CPU visionOS 26_6_0 like Mac OS X; US)";
 let webVisitorCache = null;
@@ -105,13 +106,26 @@ async function webRadio(videoId) {
   return songs.slice(0, 20);
 }
 
-async function webAudio(videoId, request) {
+async function webAudio(videoId, request, preferVision = false) {
   const cacheKey = new Request(`https://graxify-audio-cache.invalid/${videoId}`);
   let cached = webAudioCache.get(videoId);
-  if (!cached) {
+  if (!cached && !preferVision) {
     try { cached = await (await caches.default.match(cacheKey))?.json(); } catch (e) { }
   }
   if (cached && Date.now() - cached.at > 60 * 60 * 1000) { webAudioCache.delete(videoId); cached = null; }
+  if (!cached) {
+    // Try the same client identity used for catalog search before the VisionOS player.
+    try {
+      const musicBase = musicBody({ clientName: "WEB_REMIX", clientVersion: MUSIC_VERSION, hl: "id", gl: "ID", platform: "DESKTOP", utcOffsetMinutes: 0 });
+      musicBase.videoId = videoId;
+      musicBase.contentCheckOk = true;
+      musicBase.racyCheckOk = true;
+      const musicReply = await youtubePost("player", musicBase);
+      const musicFormats = musicReply.streamingData?.adaptiveFormats || [];
+      const musicFormat = [140, 139, 251, 250, 249].map(id => musicFormats.find(x => Number(x.itag) === id && x.url && x.audioTrack?.audioIsDefault !== false)).find(Boolean);
+      if (musicFormat) cached = { url: musicFormat.url, mimeType: musicFormat.mimeType, client: "WEB_REMIX", at: Date.now() };
+    } catch (e) { }
+  }
   if (!cached) {
     const base = musicBody({ clientName: "VISIONOS", clientVersion: VISION_VERSION, clientScreen: "WATCH", platform: "MOBILE", deviceMake: "Apple", deviceModel: VISION_MODEL, osName: "visionOS", osVersion: VISION_OS, hl: "en", gl: "US", utcOffsetMinutes: 0 });
     if (!webVisitorCache || Date.now() - webVisitorCache.at > 60 * 60 * 1000) {
@@ -128,7 +142,7 @@ async function webAudio(videoId, request) {
     // Prefer AAC for broad Safari/iPhone support; Opus remains a fallback for clients without AAC.
     const chosen = [140, 139, 251, 250, 249].map(id => available.find(x => Number(x.itag) === id && x.url && x.audioTrack?.audioIsDefault !== false)).find(Boolean);
     if (!chosen) throw new Error(reply.playabilityStatus?.reason || "no-audio");
-    cached = { url: chosen.url, mimeType: chosen.mimeType, at: Date.now() };
+    cached = { url: chosen.url, mimeType: chosen.mimeType, client: "VISIONOS", at: Date.now() };
     webAudioCache.set(videoId, cached);
     try { await caches.default.put(cacheKey, new Response(JSON.stringify(cached), { headers: { "Cache-Control": "public, max-age=3600", "Content-Type": "application/json" } })); } catch (e) { }
   }
@@ -138,14 +152,17 @@ async function webAudio(videoId, request) {
   const total = Number(u.searchParams.get("clen")) || 0;
   const start = rangeMatch ? Number(rangeMatch[1]) : 0;
   const end = rangeMatch ? Math.min(rangeMatch[2] ? Number(rangeMatch[2]) : total - 1, total - 1) : total - 1;
-  if (rangeMatch && total) {
+  const isVision = !cached.client || cached.client === "VISIONOS";
+  if (rangeMatch && total && isVision) {
     if (start >= total || end < start) return new Response(null, { status: 416, headers: { ...CORS, "Content-Range": `bytes */${total}`, "Content-Length": "0" } });
     u.searchParams.set("range", `${start}-${end}`);
   }
-  const upstream = await fetch(u, { headers: { "User-Agent": VISION_AGENT, ...(range && !total ? { Range: range } : {}) } });
+  const upstream = await fetch(u, { headers: { "User-Agent": isVision ? VISION_AGENT : MUSIC_AGENT,
+    ...(rangeMatch && total && !isVision ? { Range: `bytes=${start}-${end}` } : range && !total ? { Range: range } : {}) } });
   if (upstream.status === 403 || upstream.status === 410) {
     webAudioCache.delete(videoId);
     try { await caches.default.delete(cacheKey); } catch (e) { }
+    if (!isVision) return webAudio(videoId, request, true);
     return json({ error: "Stream expired. Please retry the song." }, 502);
   }
   const headers = new Headers(CORS);
