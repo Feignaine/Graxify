@@ -59,6 +59,8 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
     val plays = PlayLog(context.filesDir, scope)
     val social by lazy { Social(this, scope) }
     val updater by lazy { Updater(this, scope) }
+    /** The online shelves on Home (made the first time Home is shown). */
+    val feed by lazy { HomeFeed(this, scope) }
     private val listening = Listening(this)
 
     private var allSongs: List<Song> = emptyList()
@@ -161,9 +163,13 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
         }
         if (keptFile.exists()) YouTube.fromJson(keptFile.readText()).forEach { keptYouTube[it.path] = it }
         if (recentFile.exists()) recentYouTube = YouTube.fromJson(recentFile.readText())
-        scope.launch(Dispatchers.IO) {
-            Offline.init(context)
-            savedPaths = Offline.saved()
+        // Read off the main thread, but set back on it: a background thread setting it right away could run before
+        // the property below is even created, and crash the app at start.
+        scope.launch {
+            savedPaths = withContext(Dispatchers.IO) {
+                Offline.init(context)
+                Offline.saved()
+            }
         }
         // The library is synced with the account a little after something changes here.
         scope.launch {
@@ -208,9 +214,9 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
             kotlinx.coroutines.delay(5000)
             account.shareTaste(false)
         }
-        // Every YouTube song that starts playing goes to the top of "Recently played".
+        // Every YouTube song that really plays goes to the top of "Recently played" (not one that could not start).
         scope.launch {
-            snapshotFlow { player.current }.collect { item ->
+            snapshotFlow { if (player.isPlaying) player.current else null }.collect { item ->
                 val song = songOf(item)
                 if (song != null && song.online) addRecent(song)
             }

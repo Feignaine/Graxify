@@ -172,7 +172,8 @@ object MediaStoreScanner {
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             columns,
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            // A file Android hasn't fully read yet has no IS_MUSIC value; ringtones and alarms are always marked 0.
+            "(${MediaStore.Audio.Media.IS_MUSIC} != 0 OR ${MediaStore.Audio.Media.IS_MUSIC} IS NULL)",
             null,
             null,
         )?.use { cursor ->

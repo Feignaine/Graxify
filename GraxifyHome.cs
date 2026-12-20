@@ -112,8 +112,8 @@ internal static class HomeTexts
         { "topArtists", "Your top artists lately" }, { "favorites", "Favorites" }, { "songs", "{0} songs" },
         { "mixName", "Daily Mix {0}" }, { "mixWith", "{0} and more" },
         { "welcomeTitle", "Welcome to Graxify" },
-        { "welcomeText", "Add the folder with your music, or start with YouTube Music. Your home fills up as you listen." },
-        { "welcomeFolder", "Add music folder" }, { "welcomeYouTube", "Open YouTube Music" },
+        { "welcomeText", "Search any song or pick a mood below. Home fills with radios and mixes as you listen. Got FLAC or Hi-Res files? Add their folder." },
+        { "welcomeFolder", "Add music folder" }, { "welcomeYouTube", "Search songs" },
         { "recapNav", "Recap" }, { "recapBanner", "Your {0} so far" }, { "recapBannerLine", "{0} min listened · top artist: {1}" },
         { "recapOpen", "See your Recap" }, { "recapMonth", "This month" }, { "recapYear", "This year" },
         { "recapTitle", "GRAXIFY RECAP" }, { "recapMinutes", "minutes listened" }, { "recapTopArtist", "TOP ARTIST" },
@@ -126,7 +126,12 @@ internal static class HomeTexts
         { "pictureSaved", "Picture saved to {0} and copied: paste it anywhere." }, { "pictureCopied", "Picture copied: paste it anywhere." },
         { "pictureFailed", "The picture could not be made: {0}" }, { "nothingToShare", "Play a song first." },
         { "hiRes", "Hi-Res" }, { "lossless", "Lossless" }, { "openPlayer", "Open the player (cover and lyrics)" },
-        { "playAll", "▶ Play" }
+        { "playAll", "▶ Play" },
+        { "stations", "Radio for you" }, { "radioTag", "Radio" }, { "artistMixes", "Mixes of your artists" }, { "mixTag", "Mix" },
+        { "discover", "Discover something new" }, { "moods", "Pick a mood" }, { "hiResTile", "Hi-Res & offline" },
+        { "moodLoading", "Finding {0} songs…" }, { "moodFailed", "Couldn't load songs. Check the connection." },
+        { "moodChill", "Chill" }, { "moodFocus", "Focus" }, { "moodWorkout", "Workout" }, { "moodSad", "Sad songs" },
+        { "moodParty", "Party" }, { "moodAcoustic", "Acoustic" }, { "moodThrowback", "Throwback" }, { "moodIndie", "Indie" }
     };
 
     private static readonly Dictionary<string, string> Indonesian = new Dictionary<string, string>
@@ -137,8 +142,8 @@ internal static class HomeTexts
         { "topArtists", "Artis teratasmu belakangan ini" }, { "favorites", "Favorit" }, { "songs", "{0} lagu" },
         { "mixName", "Mix Harian {0}" }, { "mixWith", "{0} dan lainnya" },
         { "welcomeTitle", "Selamat datang di Graxify" },
-        { "welcomeText", "Tambahkan folder musikmu, atau mulai dari YouTube Music. Beranda terisi sendiri seiring kamu mendengarkan." },
-        { "welcomeFolder", "Tambah folder musik" }, { "welcomeYouTube", "Buka YouTube Music" },
+        { "welcomeText", "Cari lagu apa saja atau pilih mood di bawah. Beranda terisi radio dan mix seiring kamu mendengarkan. Punya file FLAC atau Hi-Res? Tambahkan foldernya." },
+        { "welcomeFolder", "Tambah folder musik" }, { "welcomeYouTube", "Cari lagu" },
         { "recapNav", "Recap" }, { "recapBanner", "{0}-mu sejauh ini" }, { "recapBannerLine", "{0} menit didengar · artis teratas: {1}" },
         { "recapOpen", "Lihat Recap-mu" }, { "recapMonth", "Bulan ini" }, { "recapYear", "Tahun ini" },
         { "recapTitle", "GRAXIFY RECAP" }, { "recapMinutes", "menit didengar" }, { "recapTopArtist", "ARTIS TERATAS" },
@@ -151,7 +156,12 @@ internal static class HomeTexts
         { "pictureSaved", "Gambar disimpan di {0} dan sudah disalin: tinggal tempel di mana saja." }, { "pictureCopied", "Gambar disalin: tinggal tempel di mana saja." },
         { "pictureFailed", "Gambar tidak bisa dibuat: {0}" }, { "nothingToShare", "Putar lagu dulu." },
         { "hiRes", "Hi-Res" }, { "lossless", "Lossless" }, { "openPlayer", "Buka pemutar (cover dan lirik)" },
-        { "playAll", "▶ Putar" }
+        { "playAll", "▶ Putar" },
+        { "stations", "Radio untukmu" }, { "radioTag", "Radio" }, { "artistMixes", "Mix dari artismu" }, { "mixTag", "Mix" },
+        { "discover", "Temukan yang baru" }, { "moods", "Pilih mood" }, { "hiResTile", "Hi-Res & offline" },
+        { "moodLoading", "Mencari lagu {0}…" }, { "moodFailed", "Lagu gagal dimuat. Cek koneksi." },
+        { "moodChill", "Santai" }, { "moodFocus", "Fokus" }, { "moodWorkout", "Olahraga" }, { "moodSad", "Galau" },
+        { "moodParty", "Pesta" }, { "moodAcoustic", "Akustik" }, { "moodThrowback", "Nostalgia" }, { "moodIndie", "Indie" }
     };
 
     public static string Get(string language, string key)
@@ -305,7 +315,7 @@ internal sealed partial class PlayerWindow
         pageTitle.Text = Greeting();
         eyebrow.Text = TH("homeEyebrow");
         librarySummary.Text = DateTime.Now.ToString(language == "id" ? "dddd, d MMMM" : "dddd, MMMM d", CultureInfo.GetCultureInfo(language == "id" ? "id-ID" : "en-US"));
-        searchHint.Text = T("searchHint");
+        searchHint.Text = T("ytSearch");
     }
 
     private string Greeting()
@@ -322,8 +332,14 @@ internal sealed partial class PlayerWindow
         if (homeStack == null) return;
         if (searchBox.Text.Trim().Length > 0)
         {
-            // Searching from Home searches the library.
-            SetLibraryMode("Library");
+            // Searching from Home finds songs online to stream; "All music" still searches this computer.
+            string text = searchBox.Text;
+            SetLibraryMode("YouTube");
+            if (searchBox.Text != text)
+            {
+                searchBox.Text = text;
+                searchBox.CaretIndex = text.Length;
+            }
             return;
         }
         homeWaiting.Clear();
@@ -333,6 +349,14 @@ internal sealed partial class PlayerWindow
         if (allTracks.Count == 0 && log.Count == 0 && recentYouTube.Count == 0)
         {
             homeStack.Children.Add(WelcomeCard());
+            RefreshHomeFeed(log);
+            if (homeDiscover.Count > 0)
+            {
+                List<Track> popular = homeDiscover;
+                AddShelf(TH("discover"), popular.Select(track => Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
+                    delegate { StartPlayback(popular, track); }, delegate { StartPlayback(popular, track); })).ToList());
+            }
+            homeStack.Children.Add(MoodGrid());
             return;
         }
 
@@ -342,21 +366,22 @@ internal sealed partial class PlayerWindow
         List<Track> recent = RecentForHome(log);
         if (recent.Count > 0) AddShelf(TH("recent"), recent.Select(TrackCard));
 
-        List<KeyValuePair<string, List<Track>>> mixes = BuildMixes(log);
-        if (mixes.Count > 0)
-        {
-            int index = 0;
-            AddShelf(TH("mixes"), mixes.Select(mix => MixCard(++index, mix.Key, mix.Value)).ToList());
-        }
+        // Home is for streaming; songs on this computer (FLAC, Hi-Res) are one click away in the Library.
+        RefreshHomeFeed(log);
+        int tone = 0;
+        if (homeStations.Count > 0) AddShelf(TH("stations"), homeStations.Select(card => FeedCard(card, TH("radioTag"), tone++)).ToList());
+        if (homeArtistMixes.Count > 0) AddShelf(TH("artistMixes"), homeArtistMixes.Select(card => FeedCard(card, TH("mixTag"), tone++)).ToList());
 
         FrameworkElement banner = RecapBanner(log);
         if (banner != null) homeStack.Children.Add(banner);
 
-        List<Track> artists = TopArtistsForHome(log);
-        if (artists.Count > 0) AddShelf(TH("topArtists"), artists.Select(ArtistCard));
-
-        List<Track> rediscover = RediscoverAlbums(log);
-        if (rediscover.Count > 0) AddShelf(TH("rediscover"), rediscover.Select(TrackCard));
+        if (homeDiscover.Count > 0)
+        {
+            List<Track> discover = homeDiscover;
+            AddShelf(TH("discover"), discover.Select(track => Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
+                delegate { StartPlayback(discover, track); }, delegate { StartPlayback(discover, track); })).ToList());
+        }
+        homeStack.Children.Add(MoodGrid());
     }
 
     private FrameworkElement WelcomeCard()
@@ -374,7 +399,7 @@ internal sealed partial class PlayerWindow
         folder.Click += delegate { ChooseMusicFolder(); };
         Button youTube = MakeButton(TH("welcomeYouTube"), "#26232F", "#E9E9EC", new Thickness(16, 9, 16, 9));
         youTube.Margin = new Thickness(10, 0, 0, 0);
-        youTube.Click += delegate { SetLibraryMode("YouTube"); };
+        youTube.Click += delegate { searchBox.Focus(); };
         buttons.Children.Add(folder);
         buttons.Children.Add(youTube);
         stack.Children.Add(buttons);
@@ -392,6 +417,7 @@ internal sealed partial class PlayerWindow
             if (tracks.Count > 0) StartPlayback(tracks, tracks[0]);
         }));
         grid.Children.Add(QuickTile("✦", TH("recapNav"), "#2B3352", delegate { ShowRecap(); }, null));
+        if (allTracks.Any(t => !t.IsOnline)) grid.Children.Add(QuickTile("♫", TH("hiResTile"), "#2E2A44", delegate { SetLibraryMode("Library"); }, null));
         foreach (PlaylistData playlist in playlists.Take(4))
         {
             PlaylistData chosen = playlist;
@@ -628,38 +654,6 @@ internal sealed partial class PlayerWindow
             delegate { if (album.Count > 0) StartPlayback(album, album[0]); });
     }
 
-    private FrameworkElement ArtistCard(Track track)
-    {
-        string artist = track.AlbumArtist;
-        List<Track> songs = allTracks.Where(t => SameArtist(t, artist)).ToList();
-        return Card(artist, String.Format(TH("songs"), songs.Count), CoverKey(track), track, true, null, NoteGlyph(), delegate { OpenArtistFromHome(artist); },
-            delegate
-            {
-                if (songs.Count == 0) return;
-                List<Track> shuffled = songs.OrderBy(t => random.Next()).ToList();
-                StartPlayback(shuffled, shuffled[0]);
-            });
-    }
-
-    private FrameworkElement MixCard(int number, string artists, List<Track> songs)
-    {
-        string[][] tones = { new[] { "#4B3F7A", "#2A2540" }, new[] { "#2F4A66", "#1F2738" }, new[] { "#5A3A55", "#2A1F2C" } };
-        string[] tone = tones[(number - 1) % tones.Length];
-        Brush fill = new LinearGradientBrush((Color)ColorConverter.ConvertFromString(tone[0]), (Color)ColorConverter.ConvertFromString(tone[1]), 50);
-        Grid face = new Grid();
-        StackPanel label = new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(14) };
-        label.Children.Add(MakeText("MIX", 10, "#CFC8EE", FontWeights.Bold));
-        label.Children.Add(MakeText(number.ToString(CultureInfo.InvariantCulture), 44, "#F5F4FB", FontWeights.Bold));
-        face.Children.Add(label);
-        TextBlock logo = MakeText("✦", 16, "#B9B0E6", null);
-        logo.HorizontalAlignment = HorizontalAlignment.Right;
-        logo.VerticalAlignment = VerticalAlignment.Top;
-        logo.Margin = new Thickness(0, 10, 12, 0);
-        face.Children.Add(logo);
-        Action play = delegate { if (songs.Count > 0) StartPlayback(songs, songs[0]); };
-        return Card(String.Format(TH("mixName"), number), String.Format(TH("mixWith"), artists), null, null, false, fill, face, play, play);
-    }
-
     private static UIElement NoteGlyph()
     {
         TextBlock note = new TextBlock { Text = "♫", FontSize = 40, Foreground = new SolidColorBrush(Color.FromRgb(0x77, 0x72, 0x8A)) };
@@ -760,53 +754,221 @@ internal sealed partial class PlayerWindow
         return score.OrderByDescending(pair => pair.Value).Select(pair => pair.Key).Where(name => !String.IsNullOrWhiteSpace(name)).Take(count).ToList();
     }
 
-    private List<Track> TopArtistsForHome(List<PlayRecord> log)
+    // ── Online shelves: radios from what you play most, mixes of your top artists, songs to discover, moods ──
+
+    private sealed class HomeFeedCard
     {
+        public string Title;
+        public string Artists;
+        public List<Track> Songs;
+    }
+
+    private List<HomeFeedCard> homeStations = new List<HomeFeedCard>();
+    private List<HomeFeedCard> homeArtistMixes = new List<HomeFeedCard>();
+    private List<Track> homeDiscover = new List<Track>();
+    private DateTime homeFeedAt = DateTime.MinValue;
+    private string homeFeedKey = "";
+    private bool homeFeedLoading;
+
+    // Name key, English search, Indonesian search, colour.
+    private static readonly string[][] HomeMoods =
+    {
+        new[] { "moodChill", "chill songs", "lagu santai", "#3B4A6B" }, new[] { "moodFocus", "lofi focus music", "lofi focus music", "#3E3A63" },
+        new[] { "moodWorkout", "workout songs", "lagu olahraga", "#5A3B4F" }, new[] { "moodSad", "sad songs", "lagu galau", "#2F3E57" },
+        new[] { "moodParty", "party hits", "lagu pesta", "#4E3B66" }, new[] { "moodAcoustic", "acoustic covers", "akustik cover", "#3F4F4A" },
+        new[] { "moodThrowback", "throwback 2000s hits", "lagu nostalgia 2000an", "#54463A" }, new[] { "moodIndie", "indie pop", "indie indonesia", "#3A5060" }
+    };
+
+    private static readonly System.Text.RegularExpressions.Regex Compilation = new System.Text.RegularExpressions.Regex(
+        @"\b(top|best|hits|mix|playlist|compilation|non ?stop|full album|lagu terbaik|terpopuler)\b|\b20\d\d\b.*songs",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    // YouTube songs played most in the last two months, one per artist; the latest ones when there are few.
+    private List<Track> HomeSeeds(List<PlayRecord> log)
+    {
+        DateTime since = DateTime.UtcNow.AddDays(-60);
+        List<Track> seeds = new List<Track>();
+        foreach (IGrouping<string, PlayRecord> group in log.Where(r => r.When >= since && r.Path.StartsWith(Track.YouTubePrefix, StringComparison.Ordinal))
+            .GroupBy(r => r.Path).OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(r => r.When)))
+        {
+            PlayRecord last = group.Last();
+            Track track = KnownTrack(last.Path);
+            if (track == null)
+            {
+                string id = last.Path.Substring(Track.YouTubePrefix.Length);
+                track = YouTubeMusic.Make(id, last.Title, last.Artist, last.Album, 0, 0, "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg");
+            }
+            seeds.Add(track);
+        }
+        seeds.AddRange(recentYouTube);
+        HashSet<string> artists = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        return seeds.Where(t => t.IsYouTube && artists.Add(String.IsNullOrEmpty(t.Artist) ? t.Path : t.Artist)).Take(5).ToList();
+    }
+
+    // Fetches the shelves in the background when they are old or what you play has changed; Home is drawn again after.
+    private void RefreshHomeFeed(List<PlayRecord> log)
+    {
+        if (homeFeedLoading) return;
+        List<Track> seeds = HomeSeeds(log);
+        List<string> artists = TopArtistNames(log, 4);
+        string key = String.Join("|", seeds.Select(t => t.Path).Concat(artists).ToArray());
+        TimeSpan since = DateTime.UtcNow - homeFeedAt;
+        // Every play can reorder the seeds a little: follow them at most every half hour.
+        if (since < TimeSpan.FromHours(6) && (key == homeFeedKey || since < TimeSpan.FromMinutes(30))) return;
+        homeFeedLoading = true;
+        HashSet<string> heard = new HashSet<string>(log.Select(r => r.Path), StringComparer.Ordinal);
+        HashSet<string> heardArtists = new HashSet<string>(log.Select(r => r.Artist ?? ""), StringComparer.CurrentCultureIgnoreCase);
+        string region = "";
+        try { region = RegionInfo.CurrentRegion.TwoLetterISORegionName; } catch (ArgumentException) { }
+        string freshQuery = language == "id" || region == "ID" ? "lagu indonesia populer " + DateTime.Now.Year : "popular songs " + DateTime.Now.Year;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            List<System.Threading.Tasks.Task<HomeFeedCard>> radioJobs = seeds.Select(seed => System.Threading.Tasks.Task.Factory.StartNew(delegate
+            {
+                try
+                {
+                    List<Track> songs = YouTubeMusic.Radio(seed);
+                    return songs.Count < 5 ? null : new HomeFeedCard { Title = seed.Title, Artists = ArtistNames(songs), Songs = songs };
+                }
+                catch (Exception) { return (HomeFeedCard)null; }
+            })).ToList();
+            List<System.Threading.Tasks.Task<HomeFeedCard>> mixJobs = artists.Select(artist => System.Threading.Tasks.Task.Factory.StartNew(delegate
+            {
+                try
+                {
+                    // The artist's best-known song, then its radio: the artist with others like them.
+                    Track first = YouTubeMusic.Search(artist).Tracks.FirstOrDefault(t => (t.Artist ?? "").IndexOf(artist, StringComparison.CurrentCultureIgnoreCase) >= 0
+                        || artist.IndexOf(t.Artist ?? "\u0001", StringComparison.CurrentCultureIgnoreCase) >= 0);
+                    if (first == null) return (HomeFeedCard)null;
+                    List<Track> songs = YouTubeMusic.Radio(first);
+                    return songs.Count < 5 ? null : new HomeFeedCard { Title = artist, Artists = ArtistNames(songs), Songs = songs };
+                }
+                catch (Exception) { return (HomeFeedCard)null; }
+            })).ToList();
+            List<HomeFeedCard> stations = radioJobs.Select(job => job.Result).Where(card => card != null).ToList();
+            List<HomeFeedCard> mixes = mixJobs.Select(job => job.Result).Where(card => card != null).ToList();
+            List<Track> discover = Discover(stations.Concat(mixes).ToList(), heard, heardArtists);
+            if (discover.Count < 6)
+            {
+                // Nothing played yet: songs many listen to now, without the "Top hits 2026" compilations.
+                try { discover = YouTubeMusic.Search(freshQuery).Tracks.Where(t => !Compilation.IsMatch(t.Title ?? "")).Take(20).ToList(); }
+                catch (Exception) { }
+            }
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                homeFeedLoading = false;
+                homeFeedKey = key;
+                if (stations.Count > 0 || mixes.Count > 0 || discover.Count > 0)
+                {
+                    if (stations.Count > 0) homeStations = stations;
+                    if (mixes.Count > 0) homeArtistMixes = mixes;
+                    if (discover.Count > 0) homeDiscover = discover;
+                    homeFeedAt = DateTime.UtcNow;
+                }
+                else homeFeedAt = DateTime.UtcNow.AddHours(-5.5); // offline: try again in half an hour
+                if (IsHomeMode) RenderHome();
+            }));
+        });
+    }
+
+    // Songs from the radios and mixes not played yet, taking turns between them, one per artist, new artists first.
+    private static List<Track> Discover(List<HomeFeedCard> cards, HashSet<string> heard, HashSet<string> heardArtists)
+    {
+        List<List<Track>> lists = cards.Select(card => card.Songs.Skip(1).Where(t => !heard.Contains(t.Path)).ToList()).ToList();
         List<Track> result = new List<Track>();
-        foreach (string artist in TopArtistNames(log, 12))
+        HashSet<string> artists = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        for (int round = 0; round < 30 && result.Count < 20; round++)
         {
-            Track sample = allTracks.FirstOrDefault(t => String.Equals(t.AlbumArtist, artist, StringComparison.CurrentCultureIgnoreCase));
-            if (sample != null) result.Add(sample);
+            foreach (List<Track> list in lists)
+            {
+                Track song = list.FirstOrDefault(t => !artists.Contains(t.Artist ?? ""));
+                if (song == null) continue;
+                list.Remove(song);
+                if (heardArtists.Contains(song.Artist ?? "") && round < 10) continue;
+                artists.Add(song.Artist ?? "");
+                result.Add(song);
+            }
         }
-        return result;
+        return result.Take(20).ToList();
     }
 
-    // Up to three mixes of three artists each: their songs here plus their online songs that were played, shuffled the same all day.
-    private List<KeyValuePair<string, List<Track>>> BuildMixes(List<PlayRecord> log)
+    private static string ArtistNames(List<Track> songs)
     {
-        List<KeyValuePair<string, List<Track>>> mixes = new List<KeyValuePair<string, List<Track>>>();
-        List<string> top = TopArtistNames(log, 9);
-        int day = DateTime.Now.DayOfYear + DateTime.Now.Year * 400;
-        List<Track> played = log.Select(r => KnownTrack(r.Path)).Where(t => t != null && t.IsOnline).Distinct().ToList();
-        for (int i = 0; i * 3 < top.Count && mixes.Count < 3; i++)
-        {
-            List<string> seeds = top.Skip(i * 3).Take(3).ToList();
-            List<Track> songs = allTracks.Where(t => seeds.Any(a => SameArtist(t, a)))
-                .Concat(played.Where(t => seeds.Any(a => String.Equals(t.Artist, a, StringComparison.CurrentCultureIgnoreCase))))
-                .Distinct().ToList();
-            if (songs.Count < 5) continue;
-            Random order = new Random(day + i);
-            songs = songs.OrderBy(t => order.Next()).Take(50).ToList();
-            mixes.Add(new KeyValuePair<string, List<Track>>(String.Join(", ", seeds.Take(2).ToArray()), songs));
-        }
-        return mixes;
+        return String.Join(", ", songs.Select(t => (t.Artist ?? "").Trim()).Where(a => a.Length > 0)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase).Take(4).ToArray());
     }
 
-    private List<Track> RediscoverAlbums(List<PlayRecord> log)
+    // A station or mix: its first cover, tinted, with what it is in the corner.
+    private FrameworkElement FeedCard(HomeFeedCard card, string tag, int index)
     {
-        DateTime since = DateTime.UtcNow.AddDays(-30);
-        HashSet<string> heard = new HashSet<string>(StringComparer.CurrentCultureIgnoreCase);
-        foreach (PlayRecord record in log)
+        string[] tints = { "#6C5FB0", "#4F6A9E", "#7A5A8E", "#4C7A86", "#8A6A5A", "#5B5E9A" };
+        Color tint = (Color)ColorConverter.ConvertFromString(tints[index % tints.Length]);
+        List<Track> songs = card.Songs;
+        Track cover = songs.FirstOrDefault(t => !String.IsNullOrEmpty(t.CoverId)) ?? songs[0];
+        Action play = delegate { StartPlayback(songs, songs[0]); };
+        FrameworkElement element = Card(card.Title, card.Artists, CoverKey(cover), cover, false, new SolidColorBrush(tint), NoteGlyph(), play, play);
+        // Over the picture: a soft tint and the tag, under the play button.
+        Grid art = (Grid)((StackPanel)((Border)element).Child).Children[0];
+        Border shade = new Border
         {
-            if (record.When < since) continue;
-            Track track = KnownTrack(record.Path);
-            if (track != null) heard.Add(track.AlbumKey);
+            CornerRadius = new CornerRadius(8), IsHitTestVisible = false,
+            Background = new LinearGradientBrush(Color.FromArgb(40, tint.R, tint.G, tint.B), Color.FromArgb(200, 15, 14, 23), 90)
+        };
+        art.Children.Insert(1, shade);
+        TextBlock label = MakeText(tag.ToUpperInvariant(), 10, "#F0EEF8", FontWeights.Bold);
+        label.Margin = new Thickness(10, 9, 0, 0);
+        label.HorizontalAlignment = HorizontalAlignment.Left;
+        label.VerticalAlignment = VerticalAlignment.Top;
+        label.IsHitTestVisible = false;
+        art.Children.Insert(2, label);
+        return element;
+    }
+
+    // Moods to start from, four to a row.
+    private FrameworkElement MoodGrid()
+    {
+        StackPanel box = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
+        TextBlock heading = MakeText(TH("moods"), 20, "#F2F2F4", FontWeights.Bold);
+        heading.Margin = new Thickness(0, 0, 0, 10);
+        box.Children.Add(heading);
+        UniformGrid grid = new UniformGrid { Columns = 4, Margin = new Thickness(-5, 0, -5, 0) };
+        foreach (string[] mood in HomeMoods)
+        {
+            string[] chosen = mood;
+            Color tint = (Color)ColorConverter.ConvertFromString(mood[3]);
+            Border tile = new Border
+            {
+                Height = 64, Margin = new Thickness(5), CornerRadius = new CornerRadius(10), Cursor = Cursors.Hand,
+                Background = new LinearGradientBrush(tint, Color.FromArgb(140, tint.R, tint.G, tint.B), 0), Padding = new Thickness(14, 0, 14, 0)
+            };
+            TextBlock name = MakeText(TH(mood[0]), 14, "#F2F2F4", FontWeights.SemiBold);
+            name.VerticalAlignment = VerticalAlignment.Center;
+            tile.Child = name;
+            tile.MouseEnter += delegate { tile.Opacity = 0.85; };
+            tile.MouseLeave += delegate { tile.Opacity = 1; };
+            tile.MouseLeftButtonUp += delegate { PlayMood(chosen); };
+            grid.Children.Add(tile);
         }
-        Random order = new Random(DateTime.Now.DayOfYear * 7 + DateTime.Now.Year);
-        return allTracks.Where(t => !t.IsOnline && !heard.Contains(t.AlbumKey))
-            .GroupBy(t => t.AlbumKey, StringComparer.CurrentCultureIgnoreCase)
-            .Select(g => g.First())
-            .OrderBy(t => order.Next()).Take(12).ToList();
+        box.Children.Add(grid);
+        return box;
+    }
+
+    private void PlayMood(string[] mood)
+    {
+        string query = language == "id" ? mood[2] : mood[1];
+        ShowMessage(String.Format(TH("moodLoading"), TH(mood[0])));
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            List<Track> songs = new List<Track>();
+            try { songs = YouTubeMusic.Search(query).Tracks; } catch (Exception) { }
+            Dispatcher.BeginInvoke(new Action(delegate
+            {
+                if (songs.Count == 0) { ShowMessage(TH("moodFailed")); return; }
+                Random order = new Random();
+                List<Track> shuffled = songs.OrderBy(t => order.Next()).Take(30).ToList();
+                StartPlayback(shuffled, shuffled[0]);
+            }));
+        });
     }
 
     // ── Recap ──

@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.0";
+    public const string Version = "1.9.1";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -4081,10 +4081,10 @@ internal sealed partial class PlayerWindow : Window
             Image brandLogo = new Image
             {
                 Source = logo,
-                Width = 34,
-                Height = 34,
-                Margin = new Thickness(-1, 0, 9, 0),
-                Clip = new RectangleGeometry(new Rect(0, 0, 34, 34), 8, 8)
+                Width = 40,
+                Height = 40,
+                Margin = new Thickness(-1, 0, 0, 0),
+                Clip = new RectangleGeometry(new Rect(0, 0, 40, 40), 10, 10)
             };
             RenderOptions.SetBitmapScalingMode(brandLogo, BitmapScalingMode.HighQuality);
             brand.Children.Add(brandLogo);
@@ -4104,11 +4104,9 @@ internal sealed partial class PlayerWindow : Window
             ((TextBlock)brandIcon.Child).VerticalAlignment = VerticalAlignment.Center;
             brand.Children.Add(brandIcon);
         }
-        StackPanel brandText = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        brandText.Children.Add(MakeText("GRAXIFY", 15, "#F3F3F4", FontWeights.Bold));
+        // Just the logo: no name or slogan next to it, so the corner stays clean.
         brandSubtitle = MakeText("", 9, "#807D8A", null);
-        brandText.Children.Add(brandSubtitle);
-        brand.Children.Add(brandText);
+        brand.ToolTip = "Graxify";
         top.Children.Add(brandRow);
 
         top.Children.Add(MakeHomeButton());

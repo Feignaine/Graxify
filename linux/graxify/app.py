@@ -1,6 +1,7 @@
 """The Graxify application and its main window."""
 
 import os
+import signal
 import sys
 import threading
 import time
@@ -98,6 +99,10 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
 
     def do_startup(self):
         Gtk.Application.do_startup(self)
+        # Logging out or shutting down sends SIGTERM: quit properly so the song being heard and the settings are saved.
+        if hasattr(GLib, "unix_signal_add"):
+            for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+                GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, number, self._quit_on_signal)
         self.paths = Paths()
         self.settings = Settings(self.paths)
         self.account = Account(self.paths.data)
@@ -192,6 +197,10 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
     def present(self):
         # From the tray there may be no window: activating makes one.
         self.activate()
+
+    def _quit_on_signal(self):
+        self.quit()
+        return GLib.SOURCE_REMOVE
 
     def do_shutdown(self):
         if self.window is not None:
@@ -699,7 +708,6 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
             ("songs", "audio-x-generic-symbolic", t("songs")),
             ("favorites", "emblem-favorite-symbolic", t("favorites")),
             ("downloads", "folder-download-symbolic", t("offPage")),
-            ("youtube", "web-browser-symbolic", "YouTube Music"),
             ("jam", "network-workgroup-symbolic", "Jam"),
             ("friends", "avatar-default-symbolic", t("accPage")),
             ("queue", "view-list-symbolic", t("nowPlaying")),
@@ -818,7 +826,7 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
         widget.show_all()
         self.stack.set_visible_child(widget)
         self.back_button.set_sensitive(len(self.history) > 1)
-        self.search.set_placeholder_text(t("ytSearch") if self.is_youtube_root() else t("searchHint"))
+        self.search.set_placeholder_text(t("ytSearch") if self.is_youtube_root() or (self.history and self.history[0][0] == "home") else t("searchHint"))
         self._select_sidebar()
 
     def show_root(self, key):
@@ -916,6 +924,14 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
             return
         text = entry.get_text().strip()
         top = self.history[-1] if self.history else None
+        if text and top is not None and top[0] == "home":
+            # Searching from Home finds songs online to stream; the library pages still search this computer.
+            typed = entry.get_text()
+            self.show_root("youtube")
+            self.updating = True
+            entry.set_text(typed)
+            entry.set_position(-1)
+            self.updating = False
         if self.is_youtube_root():
             if len(self.history) > 1:
                 for old in self.history[1:]:

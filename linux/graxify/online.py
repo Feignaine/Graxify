@@ -200,7 +200,7 @@ class YouTubePage:
         footer.set_margin_bottom(8)
         if not query:
             tracks = list(app.youtube_recent)
-            heading = self._root_heading("YouTube Music", t("ytRecent") if tracks else "",
+            heading = self._root_heading(t("ytPage"), t("ytRecent") if tracks else "",
                                          self._source_buttons() + [self._autoplay_button()])
             body = self._youtube_table(tracks) if tracks else empty_state("web-browser-symbolic", t("ytEmptyTitle"), t("ytEmpty"))
             return self._youtube_box(heading, body, footer)

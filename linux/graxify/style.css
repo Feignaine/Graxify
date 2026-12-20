@@ -632,3 +632,14 @@ button.gx-shelf-card:hover {
     font-weight: bold;
     margin-top: 6px;
 }
+
+/* "RADIO" / "MIX" over a Home card's cover */
+.gx-feed-tag {
+    color: #F0EEF8;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    background-color: alpha(#0F0E17, 0.55);
+    border-radius: 4px;
+    padding: 2px 6px;
+}

@@ -138,6 +138,10 @@ class PlaybackService : MediaSessionService() {
                         player.play()
                         return
                     }
+                    // YouTube refuses this network for now: every other song would fail the same way, so the
+                    // music stops here with the "not a bot" message instead of running through the queue.
+                    val cause = error.cause
+                    if (cause != null && (YouTubeVision.isBlocked(cause) || cause.suppressed.any(YouTubeVision::isBlocked))) return
                 }
                 skipBroken()
             }

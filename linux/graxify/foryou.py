@@ -6,6 +6,8 @@ import datetime
 import math
 import os
 import random
+import re
+import threading
 import time
 
 import gi
@@ -175,53 +177,155 @@ def top_artists(log, days):
     return sorted(counts.values(), key=lambda e: -e[1])
 
 
-def daily_mixes(app, log):
-    tracks = app.library.tracks
-    if not tracks:
-        return []
-    by_artist = {}
-    for track in tracks:
-        by_artist.setdefault((track.artist or "").lower(), []).append(track)
-    top = [name for name, _count in top_artists(log, 60)[:12]]
-    day = datetime.date.today().toordinal()
-    mixes = []
-    for index, artist in enumerate(top):
-        if len(mixes) >= 3:
-            break
-        own = by_artist.get(artist.lower())
-        if not own:
-            continue
-        rng = random.Random(day * 31 + index)
-        others = [t_ for name in top if name != artist for t_ in by_artist.get(name.lower(), [])]
-        rng.shuffle(others)
-        mine = list(own)
-        rng.shuffle(mine)
-        mix = mine[:12] + others[:14]
-        rng.shuffle(mix)
-        mix = list({t_.path: t_ for t_ in mix}.values())
-        if len(mix) >= 5:
-            mixes.append((artist, mix))
-    return mixes
+# ── Online shelves: radios from what you play most, mixes of your top artists, songs to discover, moods ──
+
+MOODS = [
+    ("hfChill", "chill songs", "lagu santai", "#3B4A6B"), ("hfFocus", "lofi focus music", "lofi focus music", "#3E3A63"),
+    ("hfWorkout", "workout songs", "lagu olahraga", "#5A3B4F"), ("hfSad", "sad songs", "lagu galau", "#2F3E57"),
+    ("hfParty", "party hits", "lagu pesta", "#4E3B66"), ("hfAcoustic", "acoustic covers", "akustik cover", "#3F4F4A"),
+    ("hfThrowback", "throwback 2000s hits", "lagu nostalgia 2000an", "#54463A"), ("hfIndie", "indie pop", "indie indonesia", "#3A5060"),
+]
+COMPILATION = re.compile(r"\b(top|best|hits|mix|playlist|compilation|non ?stop|full album|lagu terbaik|terpopuler)\b|\b20\d\d\b.*songs", re.I)
 
 
-def rediscover(app, log):
-    recent = time.time() - 30 * 86400
-    lately = {r.album.lower() for r in log if r.at >= recent}
-    before = {r.album.lower() for r in log if r.at < recent}
-    albums = [a for a in app.library.albums if a.title and a.title.lower() not in lately]
-    rng = random.Random(datetime.date.today().toordinal())
-    first = [a for a in albums if a.title.lower() in before]
-    rng.shuffle(first)
-    rest = list(albums)
-    rng.shuffle(rest)
-    out, seen = [], set()
-    for album in first + rest:
-        if id(album) not in seen:
-            seen.add(id(album))
-            out.append(album)
-        if len(out) >= 12:
+class HomeFeed:
+    """Fetched in the background a few times a day; Home is drawn again when it arrives."""
+
+    def __init__(self):
+        self.stations = []  # [(title, artists, [tracks])]
+        self.mixes = []
+        self.discover = []
+        self.fetched_at = 0.0
+        self.key = ""
+        self.loading = False
+
+    def refresh(self, app, log, done):
+        if self.loading:
+            return
+        seeds = _seeds(app, log)
+        artists = [name for name, _count in top_artists(log, 90)[:4]]
+        key = "|".join([t_.path for t_ in seeds] + artists)
+        since = time.time() - self.fetched_at
+        # Every play can reorder the seeds a little: follow them at most every half hour.
+        if since < 6 * 3600 and (key == self.key or since < 1800):
+            return
+        self.loading = True
+        heard = {r.path for r in log}
+        heard_artists = {(r.artist or "").lower() for r in log}
+        fresh = ("lagu indonesia populer %d" if texts_language() == "id" else "popular songs %d") % datetime.date.today().year
+
+        def work():
+            from concurrent.futures import ThreadPoolExecutor
+
+            def station(seed):
+                try:
+                    songs = youtube.radio(seed)
+                    return (seed.title, _names(songs), songs) if len(songs) >= 5 else None
+                except Exception:
+                    return None
+
+            def mix(artist):
+                try:
+                    found, _more = youtube.search(artist)
+                    first = next((t_ for t_ in found if artist.lower() in (t_.artist or "").lower()
+                                  or ((t_.artist or "\u0001").lower() in artist.lower())), None)
+                    if first is None:
+                        return None
+                    songs = youtube.radio(first)
+                    return (artist, _names(songs), songs) if len(songs) >= 5 else None
+                except Exception:
+                    return None
+
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                stations = [c for c in pool.map(station, seeds) if c]
+                mixes = [c for c in pool.map(mix, artists) if c]
+            discover = _discover(stations + mixes, heard, heard_artists)
+            if len(discover) < 6:
+                # Nothing played yet: songs many listen to now, without the "Top hits 2026" compilations.
+                try:
+                    found, _more = youtube.search(fresh)
+                    discover = [t_ for t_ in found if not COMPILATION.search(t_.title or "")][:20]
+                except Exception:
+                    pass
+            GLib.idle_add(finish, stations, mixes, discover)
+
+        def finish(stations, mixes, discover):
+            self.loading = False
+            self.key = key
+            if stations or mixes or discover:
+                self.stations = stations or self.stations
+                self.mixes = mixes or self.mixes
+                self.discover = discover or self.discover
+                self.fetched_at = time.time()
+            else:
+                self.fetched_at = time.time() - 5.5 * 3600  # offline: try again in half an hour
+            done()
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
+
+
+def texts_language():
+    from .texts import language
+    return language()
+
+
+def _seeds(app, log):
+    """YouTube songs played most in the last two months, one per artist; the latest ones when there are few."""
+    since = time.time() - 60 * 86400
+    groups = {}
+    for record in log:
+        if record.at >= since and record.path.startswith(youtube.PREFIX):
+            groups.setdefault(record.path, []).append(record)
+    ranked = sorted(groups.values(), key=lambda g: (-len(g), -g[-1].at))
+    seeds = []
+    for group in ranked:
+        last = group[-1]
+        track = app.track_by_path(last.path)
+        if track is None:
+            vid = last.path[len(youtube.PREFIX):]
+            track = youtube.make(vid, last.title, last.artist, last.album, 0, 0, "https://i.ytimg.com/vi/%s/hqdefault.jpg" % vid)
+        seeds.append(track)
+    seeds += [t_ for t_ in app.youtube_recent if youtube.is_youtube(t_)]
+    out, artists = [], set()
+    for track in seeds:
+        name = (track.artist or track.path).lower()
+        if name not in artists:
+            artists.add(name)
+            out.append(track)
+        if len(out) >= 5:
             break
     return out
+
+
+def _names(songs):
+    out, seen = [], set()
+    for track in songs:
+        name = (track.artist or "").strip()
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            out.append(name)
+    return ", ".join(out[:4])
+
+
+def _discover(cards, heard, heard_artists):
+    """Songs from the radios and mixes not played yet, taking turns between them, one per artist, new artists first."""
+    lists = [[t_ for t_ in songs[1:] if t_.path not in heard] for _title, _names_, songs in cards]
+    out, artists = [], set()
+    for rnd in range(30):
+        if len(out) >= 20:
+            break
+        for songs in lists:
+            song = next((t_ for t_ in songs if (t_.artist or "").lower() not in artists), None)
+            if song is None:
+                continue
+            songs.remove(song)
+            artist = (song.artist or "").lower()
+            if artist in heard_artists and rnd < 10:
+                continue
+            artists.add(artist)
+            out.append(song)
+    return out[:20]
 
 
 class Recap:
@@ -381,6 +485,14 @@ def keep_picture(surface, name):
     return path
 
 
+def _paint(widget, color):
+    """A mood tile's own soft colour."""
+    css = Gtk.CssProvider()
+    css.load_from_data(("button { background-image: linear-gradient(90deg, %s, alpha(%s, 0.55)); color: #F2F2F4;"
+                        " border-radius: 10px; min-height: 56px; font-weight: 600; }" % (color, color)).encode())
+    widget.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
 # ── The pages ──
 
 class HomePage:
@@ -419,6 +531,7 @@ class HomePage:
         if not app.library.tracks and not log and not app.youtube_recent:
             box.pack_start(label(t("fyWelcomeText"), "gx-muted", wrap=True), False, False, 16)
             box.pack_start(text_button(t("addFolder"), self.choose_folder, "gx-accent-button", "folder-new-symbolic"), False, False, 0)
+            self._online_shelves(box, log, with_recap=False)
             return self._scrolling(box)
         box.pack_start(self._quick_tiles(), False, False, 12)
         friends = app.social.friends_now
@@ -428,41 +541,80 @@ class HomePage:
         if recent:
             self._shelf(box, t("fyRecent"), [self._card(track, track.title or track.name, artist_label(track.artist),
                                                         lambda i=i: self.play_tracks(recent, i)) for i, track in enumerate(recent)])
-        mixes = daily_mixes(app, log)
-        if mixes:
-            self._shelf(box, t("fyMixes"), [self._card(next((t_ for t_ in songs if not youtube.is_kept(t_)), songs[0]),
-                                                       tf("fyMixName", i + 1), tf("fyMixWith", artist),
-                                                       lambda songs=songs: self.play_tracks(songs, 0))
-                                            for i, (artist, songs) in enumerate(mixes)])
-        recap = Recap(app, False)
-        if recap.plays:
-            banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
-            banner.get_style_context().add_class("gx-card")
-            banner.pack_start(cover_image(self, recap.cover_track, 64, 32), False, False, 0)
-            words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-            words.set_valign(Gtk.Align.CENTER)
-            words.pack_start(label(tf("fyRecapBanner", recap.label), "gx-section-title"), False, False, 0)
-            words.pack_start(label(tf("fyRecapLine", recap.minutes, recap.top_artists[0][0] if recap.top_artists else ""), "gx-muted"),
-                             False, False, 0)
-            banner.pack_start(words, True, True, 0)
-            banner.pack_start(text_button(t("fyRecapOpen"), self.open_recap, "gx-accent-button"), False, False, 0)
-            box.pack_start(banner, False, False, 16)
-        artists = []
-        for name, _count in top_artists(log, 90):
-            artist = app.library.artist(name) or next((a for a in app.library.artists if a.name.lower() == name.lower()), None)
-            if artist is not None:
-                artists.append(artist)
-            if len(artists) >= 12:
-                break
-        if artists:
-            self._shelf(box, t("fyTopArtists"), [self._card(a.albums[0].cover_track if a.albums else None, a.name,
-                                                            tf("songCount", len(a.tracks)), lambda a=a: self.open_artist(a), round_=True)
-                                                 for a in artists])
-        albums = rediscover(app, log)
-        if albums:
-            self._shelf(box, t("fyRediscover"), [self._card(a.cover_track, a.title, artist_label(a.artist), lambda a=a: self.open_album(a))
-                                                 for a in albums])
+        # Home is for streaming; songs on this computer (FLAC, Hi-Res) are one click away in the Library.
+        self._online_shelves(box, log, with_recap=True)
         return self._scrolling(box)
+
+    def _online_shelves(self, box, log, with_recap):
+        app = self.app
+        feed = getattr(app, "home_feed", None)
+        if feed is None:
+            feed = app.home_feed = HomeFeed()
+        feed.refresh(app, log, self.refresh_home)
+        for title_key, tag, cards in (("hfStations", t("hfRadio"), feed.stations), ("hfMixes", t("hfMix"), feed.mixes)):
+            if cards:
+                self._shelf(box, t(title_key), [self._card(next((s_ for s_ in songs if getattr(s_, "cover_url", "")), songs[0]), title, artists,
+                                                           lambda songs=songs: self.play_tracks(songs, 0), badge=self._tag(tag))
+                                                for title, artists, songs in cards])
+        if with_recap:
+            recap = Recap(app, False)
+            if recap.plays:
+                banner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
+                banner.get_style_context().add_class("gx-card")
+                banner.pack_start(cover_image(self, recap.cover_track, 64, 32), False, False, 0)
+                words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                words.set_valign(Gtk.Align.CENTER)
+                words.pack_start(label(tf("fyRecapBanner", recap.label), "gx-section-title"), False, False, 0)
+                words.pack_start(label(tf("fyRecapLine", recap.minutes, recap.top_artists[0][0] if recap.top_artists else ""), "gx-muted"),
+                                 False, False, 0)
+                banner.pack_start(words, True, True, 0)
+                banner.pack_start(text_button(t("fyRecapOpen"), self.open_recap, "gx-accent-button"), False, False, 0)
+                box.pack_start(banner, False, False, 16)
+        if feed.discover:
+            songs = feed.discover
+            self._shelf(box, t("hfFresh"), [self._card(track, track.title or track.name, artist_label(track.artist),
+                                                       lambda i=i: self.play_tracks(songs, i)) for i, track in enumerate(songs)])
+        box.pack_start(label(t("hfMoods"), "gx-section-title"), False, False, 10)
+        grid = Gtk.FlowBox()
+        grid.set_selection_mode(Gtk.SelectionMode.NONE)
+        grid.set_max_children_per_line(4)
+        grid.set_min_children_per_line(2)
+        grid.set_column_spacing(10)
+        grid.set_row_spacing(10)
+        grid.set_homogeneous(True)
+        for mood in MOODS:
+            button = Gtk.Button(label=t(mood[0]))
+            button.set_relief(Gtk.ReliefStyle.NONE)
+            button.get_style_context().add_class("gx-mood")
+            _paint(button, mood[3])
+            button.connect("clicked", lambda *_a, m=mood: self._play_mood(m))
+            grid.add(button)
+        box.pack_start(grid, False, False, 0)
+
+    def _tag(self, text):
+        tag = label(text.upper(), "gx-feed-tag", ellipsize=False)
+        return tag
+
+    def _play_mood(self, mood):
+        query = mood[2] if texts_language() == "id" else mood[1]
+        self.toast(tf("hfLoading", t(mood[0])))
+
+        def work():
+            try:
+                songs, _more = youtube.search(query)
+            except Exception:
+                songs = []
+            GLib.idle_add(done, songs)
+
+        def done(songs):
+            if not songs:
+                self.toast(t("hfFailed"))
+            else:
+                random.shuffle(songs)
+                self.play_tracks(songs[:30], 0)
+            return False
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _scrolling(self, box):
         box.set_margin_start(28)
@@ -483,6 +635,8 @@ class HomePage:
         grid.set_row_spacing(8)
         grid.set_homogeneous(True)
         tiles = [(None, t("favorites"), lambda: self.show_root("favorites")), (None, t("fyRecap"), self.open_recap)]
+        if any(not youtube.is_kept(t_) for t_ in self.app.library.tracks):
+            tiles.append((None, t("hfHiRes"), lambda: self.show_root("albums")))
         for playlist in self.settings.playlists[:4]:
             first = next((self.app.track_by_path(p) for p in playlist["paths"] if self.app.track_by_path(p) is not None), None)
             tiles.append((first, playlist["name"], lambda pid=playlist["id"]: self.open_playlist(pid)))

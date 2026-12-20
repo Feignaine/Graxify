@@ -156,7 +156,13 @@ internal sealed partial class PlayerWindow
             if (WindowState == WindowState.Minimized) Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, new Action(ReleaseMemory));
         };
         if (Application.Current != null)
-            Application.Current.SessionEnding += delegate { reallyQuit = true; };
+            Application.Current.SessionEnding += delegate
+            {
+                // Windows doesn't send Closing when it shuts down or logs off: save the song being heard and the queue now.
+                reallyQuit = true;
+                try { FlushListening(); } catch { }
+                try { SaveState(); } catch { }
+            };
         System.ComponentModel.DependencyPropertyDescriptor.FromProperty(Window.TitleProperty, typeof(Window))
             .AddValueChanged(this, delegate { UpdateTrayText(); });
     }

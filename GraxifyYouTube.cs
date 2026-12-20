@@ -709,6 +709,8 @@ internal sealed partial class PlayerWindow
         youTubeButton = MakeButton("", "Transparent", "#DEDDE3", new Thickness(12, 9, 12, 9));
         youTubeButton.HorizontalContentAlignment = HorizontalAlignment.Left;
         youTubeButton.Click += delegate { SetLibraryMode("YouTube"); };
+        // Songs online are found with the search box (from Home it searches online), so no list entry of its own.
+        youTubeButton.Visibility = Visibility.Collapsed;
         return youTubeButton;
     }
 

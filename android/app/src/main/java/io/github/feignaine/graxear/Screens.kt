@@ -291,9 +291,11 @@ fun HomeScreen(state: AppState) {
             IconButton(onClick = { state.open(Screen.Search) }) { Icon(Icons.Filled.Search, contentDescription = tr("search")) }
             IconButton(onClick = { state.open(Screen.Settings) }) { Icon(Icons.Filled.Settings, contentDescription = tr("settings")) }
         }
-        val tabs = listOf(tr("tabAlbums"), tr("tabArtists"), tr("tabSongs"), tr("tabPlaylists"), tr("tabOnline"), tr("tabRadio"), tr("tabJam"))
-        ScrollableTabRow(selectedTabIndex = state.homeTab, containerColor = GxBg, contentColor = GxLime, edgePadding = 8.dp) {
-            tabs.forEachIndexed { i, label ->
+        // Songs online are found with Search, so the Library has no tab of its own for them (4 is no longer used).
+        if (state.homeTab == 4) state.homeTab = 0
+        val tabs = listOf(0 to tr("tabAlbums"), 1 to tr("tabArtists"), 2 to tr("tabSongs"), 3 to tr("tabPlaylists"), 5 to tr("tabRadio"), 6 to tr("tabJam"))
+        ScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == state.homeTab }.coerceAtLeast(0), containerColor = GxBg, contentColor = GxLime, edgePadding = 8.dp) {
+            tabs.forEach { (i, label) ->
                 Tab(
                     selected = state.homeTab == i,
                     onClick = { state.homeTab = i },
@@ -307,7 +309,6 @@ fun HomeScreen(state: AppState) {
         val collectionTab = state.homeTab < 3
         // Each tab keeps its own scroll position when switching tabs.
         tabStates.SaveableStateProvider("tab" + state.homeTab) { when {
-            state.homeTab == 4 -> YouTubeTab(state)
             state.homeTab == 5 -> RadioTab(state)
             state.homeTab == 6 -> JamTab(state)
             library.songs.isEmpty() && collectionTab && (state.loading || !state.loaded || state.serverBusy) -> Centered {
@@ -333,7 +334,7 @@ fun HomeScreen(state: AppState) {
                     OutlinedButton(onClick = { state.open(Screen.Settings) }) { Text(tr("connectServer"), color = GxText) }
                 }
                 Row {
-                    TextButton(onClick = { state.homeTab = 4 }) { Text(tr("tryOnline"), color = GxLimeText) }
+                    TextButton(onClick = { state.open(Screen.Search) }) { Text(tr("tryOnline"), color = GxLimeText) }
                     TextButton(onClick = { state.homeTab = 5 }) { Text(tr("tryRadio"), color = GxLimeText) }
                 }
             }
@@ -752,19 +753,34 @@ fun PlaylistDialogs(state: AppState) {
 
 @Composable
 fun SearchScreen(state: AppState) {
-    var query by rememberSaveable { mutableStateOf("") }
+    // One search for everything: songs online to stream (YouTube Music, or Audius / Jamendo), and matches on this phone.
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     val library = state.library
+    LaunchedEffect(state.ytQuery) {
+        if (state.ytQuery.isNotBlank()) delay(500)
+        state.searchYouTube()
+    }
+    val list = rememberLazyListState()
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } }
+            .collect { nearEnd -> if (nearEnd && state.ytSongs.isNotEmpty()) state.moreYouTube() }
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("search"), state, back = true)
         OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
+            value = state.ytQuery,
+            onValueChange = { state.ytQuery = it },
             singleLine = true,
-            placeholder = { Text(tr("searchHint")) },
+            placeholder = { Text(tr("searchOnlineHint")) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                keyboard?.hide()
+                state.searchYouTube()
+            }),
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = {
-                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, contentDescription = null) }
+                if (state.ytQuery.isNotEmpty()) IconButton(onClick = { state.ytQuery = "" }) { Icon(Icons.Filled.Close, contentDescription = tr("clearSearch")) }
             },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
         )
@@ -775,45 +791,64 @@ fun SearchScreen(state: AppState) {
             } catch (e: IllegalStateException) {
             }
         }
-        val q = query.trim()
-        if (q.isEmpty()) return@Column
-        val albums = remember(q, library) { library.albums.filter { it.title.contains(q, true) || it.artist.contains(q, true) }.take(20) }
-        val artists = remember(q, library) { library.artists.filter { it.name.contains(q, true) }.take(10) }
-        val songs = remember(q, library) {
-            library.songsByTitle.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) }.take(200)
-        }
-        if (albums.isEmpty() && artists.isEmpty() && songs.isEmpty()) {
-            Hint(tr("noResults"))
-            return@Column
-        }
-        LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp)) {
-            if (artists.isNotEmpty()) item { SectionHeading(tr("tabArtists").uppercase()) }
-            items(artists, key = { "artist:" + it.name }) { artist ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { state.open(Screen.ArtistPage(artist.name)) }.padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Cover(artist.albums.firstOrNull()?.artworkUri, Modifier.size(46.dp), 23.dp)
-                    Text(artistLabel(artist.name), color = GxText, fontSize = 15.sp, modifier = Modifier.padding(start = 12.dp))
-                }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("youtube" to "YouTube Music", "audius" to "Audius", "jamendo" to "Jamendo").forEach { (key, name) ->
+                FilterChip(
+                    selected = state.onlineSource == key,
+                    onClick = { state.changeOnlineSource(key) },
+                    label = { Text(name) },
+                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GxLimeDark, selectedLabelColor = GxLimeText, labelColor = GxText),
+                )
             }
-            if (albums.isNotEmpty()) item { SectionHeading(tr("tabAlbums").uppercase()) }
-            items(albums, key = { "album:" + it.id }) { album ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { state.open(Screen.AlbumPage(album.id)) }.padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Cover(album.artworkUri, Modifier.size(46.dp), 6.dp)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(albumLabel(album.title), color = GxText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(artistLabel(album.artist), color = GxMuted, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val q = state.ytQuery.trim()
+        val local = remember(q, library) {
+            if (q.isEmpty()) emptyList()
+            else library.songsByTitle.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) }.take(5)
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
+            if (q.isEmpty()) {
+                val recent = state.recentYouTube
+                if (recent.isEmpty()) item { Hint(tr("ytIntro")) }
+                else {
+                    item { SectionHeading(tr("ytRecent")) }
+                    itemsIndexed(recent, key = { _, song -> "recent:" + song.path }) { index, song ->
+                        SongRow(state, song, onClick = { state.playYouTube(recent, index) })
+                    }
+                }
+                return@LazyColumn
+            }
+            if (local.isNotEmpty()) {
+                item { SectionHeading(tr("searchOnPhone").uppercase()) }
+                itemsIndexed(local, key = { _, song -> "local:" + song.path }) { index, song ->
+                    SongRow(state, song, onClick = { state.player.play(local, index) })
+                }
+                item { SectionHeading(tr("searchOnline").uppercase()) }
+            }
+            when {
+                state.ytLoading -> item {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GxLime) }
+                }
+                state.ytError != null -> item {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Hint(tr("ytError") + "\n" + state.ytError)
+                        OutlinedButton(onClick = { state.searchYouTube(force = true) }) { Text(tr("retry"), color = GxText) }
+                    }
+                }
+                state.ytSongs.isEmpty() -> item { Hint(tr("noResults")) }
+                else -> {
+                    val songs = state.ytSongs
+                    itemsIndexed(songs, key = { _, song -> "result:" + song.path }) { index, song ->
+                        SongRow(state, song, onClick = { state.playYouTube(songs, index) })
+                    }
+                    if (state.ytMoreLoading) item {
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = GxLime, modifier = Modifier.size(28.dp))
+                        }
                     }
                 }
             }
-            if (songs.isNotEmpty()) item { SectionHeading(tr("tabSongs").uppercase()) }
-            itemsIndexed(songs, key = { _, song -> "song:" + song.id }) { index, song ->
-                SongRow(state, song, onClick = { state.player.play(songs, index) })
-            }
+            item { Hint(tr(when (state.onlineSource) { "audius" -> "audiusCredit"; "jamendo" -> "jamendoCredit"; else -> "ytCredit" })) }
         }
     }
 }
@@ -1499,90 +1534,3 @@ fun RadioTab(state: AppState) {
     }
 }
 
-// ───── Online: YouTube Music ─────
-
-@Composable
-fun YouTubeTab(state: AppState) {
-    val keyboard = LocalSoftwareKeyboardController.current
-    // Searching waits until typing pauses.
-    LaunchedEffect(state.ytQuery) {
-        if (state.ytQuery.isNotBlank()) delay(600)
-        state.searchYouTube()
-    }
-    val list = rememberLazyListState()
-    // More results when the end of the list comes into view.
-    LaunchedEffect(list) {
-        snapshotFlow { list.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 4 } }
-            .collect { nearEnd -> if (nearEnd && state.ytSongs.isNotEmpty()) state.moreYouTube() }
-    }
-    LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
-        item {
-            OutlinedTextField(
-                value = state.ytQuery,
-                onValueChange = { state.ytQuery = it },
-                singleLine = true,
-                placeholder = { Text(tr("ytSearch")) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    keyboard?.hide()
-                    state.searchYouTube()
-                }),
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (state.ytQuery.isNotEmpty()) {
-                        IconButton(onClick = { state.ytQuery = "" }) { Icon(Icons.Filled.Close, contentDescription = tr("clearSearch")) }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-            )
-        }
-        item {
-            // Where to search: YouTube Music, or Audius (free, full songs uploaded by the artists themselves).
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("youtube" to "YouTube Music", "audius" to "Audius", "jamendo" to "Jamendo").forEach { (key, name) ->
-                    FilterChip(
-                        selected = state.onlineSource == key,
-                        onClick = { state.changeOnlineSource(key) },
-                        label = { Text(name) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GxLimeDark, selectedLabelColor = GxLimeText, labelColor = GxText),
-                    )
-                }
-            }
-        }
-        when {
-            state.ytQuery.isBlank() -> {
-                val recent = state.recentYouTube
-                if (recent.isEmpty()) {
-                    item { Hint(tr("ytIntro")) }
-                } else {
-                    item { SectionHeading(tr("ytRecent")) }
-                    itemsIndexed(recent, key = { _, song -> "recent:" + song.path }) { index, song ->
-                        SongRow(state, song, onClick = { state.playYouTube(recent, index) })
-                    }
-                }
-            }
-            state.ytLoading -> item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = GxLime) }
-            }
-            state.ytError != null -> item {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Hint(tr("ytError") + "\n" + state.ytError)
-                    OutlinedButton(onClick = { state.searchYouTube(force = true) }) { Text(tr("retry"), color = GxText) }
-                }
-            }
-            state.ytSongs.isEmpty() -> item { Hint(tr("noResults")) }
-            else -> {
-                val songs = state.ytSongs
-                itemsIndexed(songs, key = { _, song -> "result:" + song.path }) { index, song ->
-                    SongRow(state, song, onClick = { state.playYouTube(songs, index) })
-                }
-                if (state.ytMoreLoading) item {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GxLime, modifier = Modifier.size(28.dp))
-                    }
-                }
-            }
-        }
-        item { Hint(tr(when (state.onlineSource) { "audius" -> "audiusCredit"; "jamendo" -> "jamendoCredit"; else -> "ytCredit" })) }
-    }
-}

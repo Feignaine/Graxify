@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -74,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +111,7 @@ class PlayRecord(
 /** Every song heard (at least half of it, or 30 seconds), newest last; the same file format as on Windows and Linux. */
 class PlayLog(folder: File, private val scope: CoroutineScope) {
     private val file = File(folder, "plays.tsv")
+    private val pendingFile = File(folder, "plays-pending.tsv")
     private val records = ArrayList<PlayRecord>()
     /** Changes when a play is added, so screens that show plays are drawn again. */
     var version by mutableIntStateOf(0)
@@ -119,8 +122,14 @@ class PlayLog(folder: File, private val scope: CoroutineScope) {
             val read = try {
                 if (!file.exists()) emptyList() else file.readLines().mapNotNull(::parse)
             } catch (e: Exception) { emptyList() }
+            // A song still playing when the app was stopped without warning (battery saver, a crash): count it now.
+            val left = try {
+                if (!pendingFile.exists()) null else pendingFile.readText().trim().let(::parse)
+            } catch (e: Exception) { null }
+            if (left != null) try { file.appendText(line(left) + "\n") } catch (e: Exception) { }
+            pendingFile.delete()
             withContext(Dispatchers.Main) {
-                records.addAll(0, read)
+                records.addAll(0, if (left != null) read + left else read)
                 version++
             }
         }
@@ -141,6 +150,19 @@ class PlayLog(folder: File, private val scope: CoroutineScope) {
             } catch (e: Exception) { }
         }
     }
+
+    /** Keeps the play still going on disk, or forgets it (null) once it is added or too short. */
+    fun pending(record: PlayRecord?) {
+        synchronized(pendingFile) { pendingText = record?.let { line(it) + "\n" } }
+        scope.launch(Dispatchers.IO) {
+            // Writes whatever is newest, so an older write that runs late can't bring back a play already added.
+            synchronized(pendingFile) {
+                val text = pendingText
+                try { if (text == null) pendingFile.delete() else pendingFile.writeSafely(text) } catch (e: Exception) { }
+            }
+        }
+    }
+    private var pendingText: String? = null
 
     private fun clean(text: String) = text.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
@@ -250,6 +272,7 @@ class Listening(private val app: AppState) {
         }
         heard++
         if (heard % 4 == 0) app.social.playing(now, heard)
+        if (heard % 15 == 0) record(now, heard)?.let { app.plays.pending(it) }
     }
 
     fun flush() {
@@ -258,11 +281,17 @@ class Listening(private val app: AppState) {
         song = null
         path = null
         heard = 0
+        app.plays.pending(null)
+        record(heardSong, seconds)?.let { app.plays.add(it) }
+    }
+
+    /** The play to log for [seconds] heard of [heardSong], or null when that is too little to count. */
+    private fun record(heardSong: Song, seconds: Int): PlayRecord? {
         val length = if (heardSong.durationMs > 0) heardSong.durationMs / 1000.0 else 240.0
-        if (seconds < minOf(30.0, maxOf(10.0, length * 0.5))) return
+        if (seconds < minOf(30.0, maxOf(10.0, length * 0.5))) return null
         val quality = Quality.known(heardSong)
-        app.plays.add(PlayRecord(System.currentTimeMillis(), seconds, heardSong.path, heardSong.title, heardSong.artist, heardSong.album,
-            quality?.hiRes == true, quality?.lossless ?: Quality.lossless(heardSong.mime)))
+        return PlayRecord(System.currentTimeMillis(), seconds, heardSong.path, heardSong.title, heardSong.artist, heardSong.album,
+            quality?.hiRes == true, quality?.lossless ?: Quality.lossless(heardSong.mime))
     }
 }
 
@@ -289,52 +318,16 @@ private fun recentSongs(state: AppState, log: List<PlayRecord>): List<Song> {
     return out.distinctBy { it.path }
 }
 
-private fun topArtists(log: List<PlayRecord>, days: Long): List<Pair<String, Int>> {
-    val from = System.currentTimeMillis() - days * 86400_000L
-    return log.filter { it.at >= from && it.artist.isNotEmpty() }.groupBy { it.artist.lowercase() }.values
-        .map { it.first().artist to it.size }.sortedByDescending { it.second }
-}
-
-/** Three mixes, each around one artist you play a lot, with others you play; they change every day. */
-private fun dailyMixes(state: AppState, log: List<PlayRecord>): List<Pair<String, List<Song>>> {
-    val songs = state.library.songs
-    if (songs.isEmpty()) return emptyList()
-    val top = topArtists(log, 60).map { it.first }.take(12)
-    val byArtist = songs.groupBy { it.artist.lowercase() }
-    val day = LocalDate.now().toEpochDay()
-    val mixes = ArrayList<Pair<String, List<Song>>>()
-    for ((index, artist) in top.withIndex()) {
-        if (mixes.size >= 3) break
-        val own = byArtist[artist.lowercase()] ?: continue
-        val random = Random(day * 31 + index)
-        val others = top.filter { it != artist }.flatMap { byArtist[it.lowercase()] ?: emptyList() }.shuffled(random).take(14)
-        val mix = (own.shuffled(random).take(12) + others).shuffled(random).distinctBy { it.path }
-        if (mix.size >= 5) mixes += artist to mix
-    }
-    return mixes
-}
-
-private fun rediscover(state: AppState, log: List<PlayRecord>): List<Album> {
-    val recent = System.currentTimeMillis() - 30 * 86400_000L
-    val playedLately = log.filter { it.at >= recent }.map { it.album.lowercase() }.toSet()
-    val playedBefore = log.filter { it.at < recent }.map { it.album.lowercase() }.toSet()
-    val albums = state.library.albums.filter { it.title.isNotEmpty() && it.title.lowercase() !in playedLately }
-    val random = Random(LocalDate.now().toEpochDay())
-    return (albums.filter { it.title.lowercase() in playedBefore }.shuffled(random) + albums.shuffled(random)).distinct().take(12)
-}
-
 @Composable
 fun ForYouScreen(state: AppState) {
     val version = state.plays.version
     val log = remember(version) { state.plays.all }
     LaunchedEffect(Unit) { state.social.loadActivity() }
+    val feed = state.feed
+    LaunchedEffect(version) { feed.refresh() }
     val friends = state.social.friendsNow
     val recent = remember(version, state.library, state.recentYouTube) { recentSongs(state, log) }
-    val mixes = remember(version, state.library) { dailyMixes(state, log) }
-    val artists = remember(version, state.library) {
-        topArtists(log, 90).mapNotNull { (name, _) -> state.library.artists.firstOrNull { it.name.equals(name, true) } }.take(12)
-    }
-    val albums = remember(version, state.library) { rediscover(state, log) }
+    val newUser = log.isEmpty() && state.recentYouTube.isEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -345,11 +338,7 @@ fun ForYouScreen(state: AppState) {
                 IconButton(onClick = { state.open(Screen.Settings) }) { Icon(Icons.Filled.Settings, contentDescription = tr("settings"), tint = GxText) }
             }
         }
-        if (state.library.songs.isEmpty() && log.isEmpty() && state.recentYouTube.isEmpty()) {
-            item { Welcome(state) }
-            return@LazyColumn
-        }
-        item { QuickTiles(state) }
+        if (newUser) item { Welcome(state) } else item { QuickTiles(state) }
         if (friends.isNotEmpty()) item {
             Shelf(tr("soFriends")) { items(friends, key = { it.optString("handle") }) { FriendCard(state, it) } }
         }
@@ -360,28 +349,69 @@ fun ForYouScreen(state: AppState) {
                 }
             }
         }
-        if (mixes.isNotEmpty()) item {
-            Shelf(tr("fyMixes")) {
-                items(mixes.size) { i ->
-                    val (artist, songs) = mixes[i]
-                    MixCard(i + 1, songs.firstOrNull { it.artworkUri != null }?.artworkUri, trf("fyMixWith", artist)) { state.player.play(songs) }
-                }
+        if (feed.stations.isNotEmpty()) item {
+            Shelf(tr("hfStations")) {
+                items(feed.stations.size) { i -> FeedTile(feed.stations[i], tr("hfRadio"), i) { state.player.play(feed.stations[i].songs) } }
+            }
+        }
+        if (feed.mixes.isNotEmpty()) item {
+            Shelf(tr("hfMixes")) {
+                items(feed.mixes.size) { i -> FeedTile(feed.mixes[i], tr("hfMix"), i + 2) { state.player.play(feed.mixes[i].songs) } }
             }
         }
         item { RecapBanner(state, log) }
-        if (artists.isNotEmpty()) item {
-            Shelf(tr("fyTopArtists")) {
-                items(artists, key = { it.name }) { artist ->
-                    ShelfCard(artist.albums.firstNotNullOfOrNull { it.artworkUri }, artist.name, trf("songCount", artist.songCount), round = true) {
-                        state.open(Screen.ArtistPage(artist.name))
-                    }
+        if (feed.fresh.isNotEmpty()) item {
+            Shelf(tr("hfFresh")) {
+                items(feed.fresh, key = { it.path }) { song ->
+                    ShelfCard(song.artworkUri, song.title, artistLabel(song.artist)) { state.player.play(feed.fresh, feed.fresh.indexOf(song)) }
                 }
             }
         }
-        if (albums.isNotEmpty()) item {
-            Shelf(tr("fyRediscover")) {
-                items(albums, key = { it.id }) { album ->
-                    ShelfCard(album.artworkUri, album.title, artistLabel(album.artist)) { state.open(Screen.AlbumPage(album.id)) }
+        if (feed.loading && feed.stations.isEmpty() && feed.fresh.isEmpty()) item {
+            Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = GxLime, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+            }
+        }
+        item { MoodGrid(state) }
+    }
+}
+
+/** A station or mix: its first cover, softly tinted, with what it is in the corner and its name below. */
+@Composable
+private fun FeedTile(card: FeedCard, kind: String, index: Int, onClick: () -> Unit) {
+    val tints = listOf(Color(0xFF6C5FB0), Color(0xFF4F6A9E), Color(0xFF7A5A8E), Color(0xFF4C7A86), Color(0xFF8A6A5A), Color(0xFF5B5E9A))
+    val tint = tints[index % tints.size]
+    Column(Modifier.width(150.dp).clickable(onClick = onClick)) {
+        Box(Modifier.size(150.dp).clip(RoundedCornerShape(10.dp)).background(tint)) {
+            // Video thumbnails are 4:3 with black bars above and below the 16:9 picture: zoom past them.
+            val video = card.cover?.host?.contains("ytimg") == true
+            Cover(card.cover, Modifier.fillMaxSize().graphicsLayer { if (video) { scaleX = 1.34f; scaleY = 1.34f } }, 0.dp)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.15f), tint.copy(alpha = 0.55f), Color(0xE60F0E17)))))
+            Text(kind.uppercase(), color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(10.dp))
+            Text(card.title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
+        }
+        Text(card.artists, color = GxMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+/** Moods to start from, two to a row. */
+@Composable
+private fun MoodGrid(state: AppState) {
+    Text(tr("hfMoods"), color = GxText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp))
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeFeed.Moods.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { mood ->
+                    val name = tr(mood.key)
+                    val tint = Color(mood.tint)
+                    Box(
+                        Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(10.dp))
+                            .background(Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0.55f))))
+                            .clickable { state.feed.playMood(mood, name) }.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) { Text(name, color = Color(0xFFF2F2F4), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }
         }
@@ -394,7 +424,7 @@ private fun Welcome(state: AppState) {
         Text(tr("fyWelcome"), color = GxText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(tr("fyWelcomeText"), color = GxMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         Button(
-            onClick = { state.section = 1; state.homeTab = 4 },
+            onClick = { state.open(Screen.Search) },
             colors = ButtonDefaults.buttonColors(containerColor = GxLime, contentColor = GxOnLime),
             modifier = Modifier.padding(top = 16.dp),
         ) { Text(tr("fyOpenOnline"), fontWeight = FontWeight.SemiBold) }
@@ -406,6 +436,8 @@ private fun QuickTiles(state: AppState) {
     val tiles = ArrayList<Triple<String, @Composable () -> Unit, () -> Unit>>()
     tiles += Triple(tr("favorites"), @Composable { TileIcon(Icons.Filled.Favorite) }, { state.open(Screen.Favorites) })
     tiles += Triple(tr("fyRecap"), @Composable { TileIcon(Icons.Filled.AutoAwesome) }, { state.open(Screen.Recap) })
+    // Songs on the phone (FLAC, Hi-Res for a DAC or IEMs) stay one tap away, in the Library.
+    if (state.library.songs.any { !it.remote }) tiles += Triple(tr("hfHiRes"), @Composable { TileIcon(Icons.Filled.LibraryMusic) }, { state.section = 1; state.homeTab = 2 })
     state.store.playlists.take(4).forEach { playlist ->
         val cover = playlist.paths.firstNotNullOfOrNull { state.songByPath(it)?.artworkUri }
         tiles += Triple(playlist.name, @Composable {
@@ -451,20 +483,6 @@ private fun ShelfCard(cover: Uri?, title: String, subtitle: String, round: Boole
         }
         Text(title, color = GxText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 8.dp))
-        Text(subtitle, color = GxMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun MixCard(number: Int, cover: Uri?, subtitle: String, onClick: () -> Unit) {
-    Column(Modifier.width(140.dp).clickable(onClick = onClick)) {
-        Box(Modifier.size(140.dp).clip(RoundedCornerShape(8.dp))) {
-            Cover(cover, Modifier.fillMaxSize(), 0.dp)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0F0E17)))))
-            Text(trf("fyMixName", number), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
-        }
-        Text(trf("fyMixName", number), color = GxText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         Text(subtitle, color = GxMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -763,7 +781,12 @@ fun sharePicture(context: Context, name: String, bitmap: Bitmap) {
         val uri = FileProvider.getUriForFile(context, context.packageName + ".share", file)
         val send = Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        // The picture travels as ClipData too, so the share sheet (its preview) and the chosen app may read it.
+        send.clipData = android.content.ClipData.newRawUri(null, uri)
+        context.startActivity(
+            Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                .apply { clipData = send.clipData }
+        )
     } catch (e: Exception) {
         android.widget.Toast.makeText(context, e.message ?: e.toString(), android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -807,8 +830,13 @@ object ForYouTexts {
         "fyMorning" to "Good morning", "fyAfternoon" to "Good afternoon", "fyEvening" to "Good evening", "fyNight" to "Good night",
         "fyRecent" to "Recently played", "fyMixes" to "Made for you", "fyMixName" to "Daily Mix %d", "fyMixWith" to "%s and more",
         "fyTopArtists" to "Your top artists lately", "fyRediscover" to "Albums to rediscover",
-        "fyWelcome" to "Welcome to Graxify", "fyWelcomeText" to "Play music from this phone, or start with YouTube Music. Home fills up as you listen.",
-        "fyOpenOnline" to "Open YouTube Music",
+        "fyWelcome" to "Welcome to Graxify", "fyWelcomeText" to "Start with a mood below or search any song. Home fills with radios and mixes as you listen.",
+        "fyOpenOnline" to "Search songs",
+        "hfStations" to "Radio for you", "hfRadio" to "Radio", "hfMixes" to "Mixes of your artists", "hfMix" to "Mix",
+        "hfFresh" to "Discover something new", "hfMoods" to "Pick a mood", "hfLoading" to "Finding %s songs…", "hfFailed" to "Couldn't load songs. Check the connection.",
+        "hfChill" to "Chill", "hfFocus" to "Focus", "hfWorkout" to "Workout", "hfSad" to "Sad songs", "hfParty" to "Party",
+        "hfAcoustic" to "Acoustic", "hfThrowback" to "Throwback", "hfIndie" to "Indie",
+        "hfHiRes" to "Hi-Res & offline",
         "fyRecap" to "Recap", "fyThisMonth" to "This month", "fyThisYear" to "This year",
         "fyRecapEmpty" to "Nothing here yet. Play some music, and your Recap fills up by itself.",
         "fyRecapBanner" to "Your %s so far", "fyRecapLine" to "%d min listened · top artist: %s",
@@ -832,8 +860,13 @@ object ForYouTexts {
         "fyMorning" to "Selamat pagi", "fyAfternoon" to "Selamat siang", "fyEvening" to "Selamat sore", "fyNight" to "Selamat malam",
         "fyRecent" to "Baru diputar", "fyMixes" to "Dibuat untukmu", "fyMixName" to "Mix Harian %d", "fyMixWith" to "%s dan lainnya",
         "fyTopArtists" to "Artis teratasmu belakangan ini", "fyRediscover" to "Album untuk didengar lagi",
-        "fyWelcome" to "Selamat datang di Graxify", "fyWelcomeText" to "Putar musik dari HP ini, atau mulai dari YouTube Music. Beranda terisi sendiri seiring kamu mendengarkan.",
-        "fyOpenOnline" to "Buka YouTube Music",
+        "fyWelcome" to "Selamat datang di Graxify", "fyWelcomeText" to "Mulai dari mood di bawah atau cari lagu apa saja. Beranda terisi radio dan mix seiring kamu mendengarkan.",
+        "fyOpenOnline" to "Cari lagu",
+        "hfStations" to "Radio untukmu", "hfRadio" to "Radio", "hfMixes" to "Mix dari artismu", "hfMix" to "Mix",
+        "hfFresh" to "Temukan yang baru", "hfMoods" to "Pilih mood", "hfLoading" to "Mencari lagu %s…", "hfFailed" to "Lagu gagal dimuat. Cek koneksi.",
+        "hfChill" to "Santai", "hfFocus" to "Fokus", "hfWorkout" to "Olahraga", "hfSad" to "Galau", "hfParty" to "Pesta",
+        "hfAcoustic" to "Akustik", "hfThrowback" to "Nostalgia", "hfIndie" to "Indie",
+        "hfHiRes" to "Hi-Res & offline",
         "fyRecap" to "Recap", "fyThisMonth" to "Bulan ini", "fyThisYear" to "Tahun ini",
         "fyRecapEmpty" to "Belum ada isinya. Putar musik, nanti Recap-mu terisi sendiri.",
         "fyRecapBanner" to "%s-mu sejauh ini", "fyRecapLine" to "%d menit didengar · artis teratas: %s",
