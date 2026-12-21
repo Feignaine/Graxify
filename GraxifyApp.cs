@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.6";
+    public const string Version = "1.9.7";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -2028,7 +2028,7 @@ internal sealed class AudioEngine : IDisposable
             if (exclusive != null) return exclusive;
             ExclusiveFellBack = true;
         }
-        WasapiOut shared = new WasapiOut(AudioClientShareMode.Shared, true, 120);
+        WasapiOut shared = new WasapiOut(AudioClientShareMode.Shared, true, 300);
         try
         {
             shared.Init(new SampleToWaveProvider(samples));
