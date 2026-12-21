@@ -7,7 +7,9 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RenderEffect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -17,6 +19,8 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.text.TextPaint
+import android.text.Layout
+import android.text.StaticLayout
 import android.text.TextUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -675,6 +679,101 @@ fun shareSong(state: AppState, song: Song?, title: String, artist: String, cover
         val picture = withContext(Dispatchers.IO) { drawSong(context, title, artist, cover, quality, line) }
         sharePicture(context, "now-playing.png", picture)
     }
+}
+
+/** Shares a short, current excerpt from the lyrics as a 9:16 image for Stories. */
+fun shareLyricsStory(context: Context, title: String, artist: String, cover: Uri?, lines: List<String>, activeIndex: Int) {
+    if (lines.none { it.isNotBlank() }) return
+    CoroutineScope(Dispatchers.Main).launch {
+        val picture = withContext(Dispatchers.IO) { drawLyricsStory(context, title, artist, cover, lines, activeIndex) }
+        sharePicture(context, "lyrics-story.png", picture)
+    }
+}
+
+private fun drawLyricsStory(context: Context, title: String, artist: String, cover: Uri?, lines: List<String>, activeIndex: Int): Bitmap {
+    val w = 1080
+    val h = 1920
+    val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val art = loadBitmap(context, cover, 640)
+    val tint = coverTint(art)
+    val fill = Paint()
+    fill.shader = LinearGradient(0f, 0f, w * 0.25f, h.toFloat(),
+        intArrayOf(tint, darker(tint, 0.55f), 0xFF0F0E17.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
+    if (art != null) {
+        val scale = maxOf(w.toFloat() / art.width, h.toFloat() / art.height)
+        val matrix = Matrix().apply {
+            setScale(scale, scale)
+            postTranslate((w - art.width * scale) / 2f, (h - art.height * scale) / 2f)
+        }
+        val shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
+        val image = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.shader = shader
+            alpha = 92
+            if (Build.VERSION.SDK_INT >= 31) renderEffect = RenderEffect.createBlurEffect(54f, 54f, Shader.TileMode.CLAMP)
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), image)
+    }
+    val shade = Paint().apply {
+        shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(),
+            intArrayOf(0x1A0C0B10, 0x7D0C0B10, 0xD90C0B10), null, Shader.TileMode.CLAMP)
+    }
+    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), shade)
+
+    val card = RectF(72f, 560f, 1008f, 1375f)
+    canvas.drawRoundRect(RectF(card.left, card.top + 18f, card.right, card.bottom + 18f), 48f, 48f,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x60000000
+            maskFilter = android.graphics.BlurMaskFilter(32f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        })
+    canvas.drawRoundRect(card, 48f, 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xD91A1720.toInt() })
+    canvas.drawRoundRect(card, 48f, 48f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x36AFA2EC
+        style = Paint.Style.STROKE
+        strokeWidth = 2f
+    })
+
+    val line = lines.getOrNull(activeIndex.coerceIn(0, lines.lastIndex.coerceAtLeast(0))).orEmpty()
+        .ifBlank { lines.firstOrNull { it.isNotBlank() }.orEmpty() }
+    val lyricPaint = paint(0xFFF8F5FF.toInt(), 58f, true)
+    val layout = StaticLayout.Builder.obtain(line, 0, line.length, lyricPaint, 800)
+        .setAlignment(Layout.Alignment.ALIGN_CENTER)
+        .setIncludePad(false)
+        .setMaxLines(5)
+        .setEllipsize(android.text.TextUtils.TruncateAt.END)
+        .build()
+    val lyricTop = card.top + 92f + ((490f - layout.height) / 2f).coerceAtLeast(0f)
+    canvas.save()
+    canvas.translate(140f, lyricTop)
+    layout.draw(canvas)
+    canvas.restore()
+
+    val ruleY = card.top + 610f
+    canvas.drawRoundRect(RectF(card.left + 52f, ruleY, card.right - 52f, ruleY + 2f), 1f, 1f,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x2EFFFFFF })
+    val thumb = RectF(card.left + 54f, ruleY + 42f, card.left + 174f, ruleY + 162f)
+    canvas.picture(art, thumb, 22f)
+    canvas.text(title, thumb.right + 28f, ruleY + 91f, paint(0xFFFFFFFF.toInt(), 34f, true), 650f)
+    canvas.text(artist, thumb.right + 28f, ruleY + 137f, paint(0xCCFFFFFF.toInt(), 27f), 650f)
+
+    val footerPaint = paint(0xBFFFFFFF.toInt(), 24f, true)
+    canvas.text("LYRICS  Â·  GRAXIFY", 540f, 1515f, footerPaint, 900f, center = true)
+    val icon = 42f
+    val pill = RectF(540f - 153f, 1650f, 540f + 153f, 1722f)
+    canvas.drawRoundRect(pill, 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33201D29 })
+    val iconRect = RectF(pill.left + 14f, pill.top + 15f, pill.left + 14f + icon, pill.top + 15f + icon)
+    try {
+        val logo = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_foreground)
+        if (logo != null) {
+            canvas.drawRoundRect(iconRect, 15f, 15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.ic_launcher_background) })
+            val cut = (logo.width * 0.19f).toInt()
+            val inner = Bitmap.createBitmap(logo, cut, cut, logo.width - 2 * cut, logo.height - 2 * cut)
+            canvas.picture(inner, iconRect, 15f)
+        }
+    } catch (e: Exception) { }
+    canvas.text("Graxify", iconRect.right + 18f, pill.centerY() + 10f, paint(0xFFFFFFFF.toInt(), 27f, true), 190f)
+    return bitmap
 }
 
 private fun loadBitmap(context: Context, uri: Uri?, size: Int): Bitmap? {

@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -243,6 +244,7 @@ object LrcLib {
 fun LyricsScreen(state: AppState) {
     val player = state.player
     val query = state.lyricsQuery()
+    val context = LocalContext.current
     val view = LocalView.current
     LaunchedEffect(query?.key) { state.loadLyrics() }
     DisposableEffect(Unit) {
@@ -259,6 +261,20 @@ fun LyricsScreen(state: AppState) {
             var menu by remember { mutableStateOf(false) }
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("lyricsOptions")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                if (found != null && query != null && found.lyrics.lines.any { it.text.isNotBlank() }) {
+                    DropdownMenuItem(text = { Text(tr("lyricsShareStory")) }, onClick = {
+                        menu = false
+                        val active = if (found.lyrics.synced) found.lyrics.indexAt(player.position + state.lyricsOffset).coerceAtLeast(0) else 0
+                        shareLyricsStory(
+                            context,
+                            query.title,
+                            query.artist,
+                            query.song?.artworkUri ?: player.current?.mediaMetadata?.artworkUri,
+                            found.lyrics.lines.map { it.text },
+                            active,
+                        )
+                    })
+                }
                 if (found?.lyrics?.synced == true) {
                     DropdownMenuItem(text = { Text(tr("lyricsTiming")) }, onClick = { menu = false; timing = !timing })
                 }
