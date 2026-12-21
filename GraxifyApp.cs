@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.4";
+    public const string Version = "1.9.5";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -8264,7 +8264,7 @@ internal sealed partial class PlayerWindow : Window
         }
         if (track.IsOnline)
         {
-            PlayOnline(track, TimeSpan.Zero, false, skipOnFailure);
+            PlayOnline(track, TimeSpan.Zero, false, false);
             return;
         }
         try
@@ -8384,7 +8384,7 @@ internal sealed partial class PlayerWindow : Window
             resumedPath = track.Path;
             resumedAt = DateTime.Now;
             YouTubeMusic.Forget(YouTubeMusic.IdOf(track));
-            PlayOnline(track, engine.FailedAt, false, !InJam);
+            PlayOnline(track, engine.FailedAt, false, false);
             return;
         }
         playButton.Content = "▶";
