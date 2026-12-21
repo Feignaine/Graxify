@@ -7,9 +7,7 @@ import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RenderEffect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -702,22 +700,18 @@ private fun drawLyricsStory(context: Context, title: String, artist: String, cov
         intArrayOf(tint, darker(tint, 0.55f), 0xFF0F0E17.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), fill)
     if (art != null) {
-        val scale = maxOf(w.toFloat() / art.width, h.toFloat() / art.height)
-        val matrix = Matrix().apply {
-            setScale(scale, scale)
-            postTranslate((w - art.width * scale) / 2f, (h - art.height * scale) / 2f)
-        }
-        val shader = BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(matrix) }
+        val cropWidth = (art.height * 9 / 16).coerceAtMost(art.width)
+        val crop = Bitmap.createBitmap(art, (art.width - cropWidth) / 2, 0, cropWidth, art.height)
+        val soft = Bitmap.createScaledBitmap(crop, 54, 96, true)
         val image = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.shader = shader
-            alpha = 92
-            if (Build.VERSION.SDK_INT >= 31) renderEffect = RenderEffect.createBlurEffect(54f, 54f, Shader.TileMode.CLAMP)
+            isFilterBitmap = true
+            alpha = 150
         }
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), image)
+        canvas.drawBitmap(soft, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), image)
     }
     val shade = Paint().apply {
         shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(),
-            intArrayOf(0x1A0C0B10, 0x7D0C0B10, 0xD90C0B10), null, Shader.TileMode.CLAMP)
+            intArrayOf(0x1A0C0B10.toInt(), 0x7D0C0B10.toInt(), 0xD90C0B10.toInt()), null, Shader.TileMode.CLAMP)
     }
     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), shade)
 
