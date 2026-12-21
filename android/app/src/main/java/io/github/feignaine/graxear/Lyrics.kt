@@ -252,6 +252,9 @@ fun LyricsScreen(state: AppState) {
         onDispose { view.keepScreenOn = false }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) state.chooseLyrics(uri) }
+    val storyVideoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) shareStoryVideo(context, uri)
+    }
     val pick = { picker.launch(arrayOf("*/*")) }
     var timing by remember { mutableStateOf(false) }
     val found = state.lyrics
@@ -275,6 +278,10 @@ fun LyricsScreen(state: AppState) {
                         )
                     })
                 }
+                DropdownMenuItem(text = { Text("Bagikan video ke Story") }, onClick = {
+                    menu = false
+                    storyVideoPicker.launch("video/*")
+                })
                 if (found?.lyrics?.synced == true) {
                     DropdownMenuItem(text = { Text(tr("lyricsTiming")) }, onClick = { menu = false; timing = !timing })
                 }

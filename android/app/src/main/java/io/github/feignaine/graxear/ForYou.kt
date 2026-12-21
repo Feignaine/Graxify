@@ -951,6 +951,20 @@ fun sharePicture(context: Context, name: String, bitmap: Bitmap) {
     }
 }
 
+/** Shares a user-selected gallery video so it can be used as an Instagram Story background. */
+fun shareStoryVideo(context: Context, uri: Uri) {
+    try {
+        val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = android.content.ClipData.newRawUri(null, uri)
+        context.startActivity(Intent.createChooser(send, null)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .apply { clipData = send.clipData })
+    } catch (e: Exception) {
+        android.widget.Toast.makeText(context, e.message ?: e.toString(), android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
 // ───── The bar at the bottom ─────
 
 @Composable
