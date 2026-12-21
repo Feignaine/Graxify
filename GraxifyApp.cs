@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.5";
+    public const string Version = "1.9.6";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -158,6 +158,7 @@ internal sealed class PlayerState
     [DataMember] public string JamName { get; set; }
     [DataMember] public bool? CloseToTray { get; set; }
     [DataMember] public bool? TrayHintShown { get; set; }
+    [DataMember] public string LastTrackPath { get; set; }
     [DataMember] public string AccountToken { get; set; }     // encrypted for this Windows user (DPAPI)
     [DataMember] public string AccountHandle { get; set; }
     [DataMember] public string AccountName { get; set; }
@@ -3553,6 +3554,7 @@ internal sealed partial class PlayerWindow : Window
     private bool gapless = true;
     private bool updatingBrowser;
     private Track currentTrack;
+    private bool restoredLastTrack;
     private Track plannedNext;
     private Track coverTrack;
     private bool isSeeking;
@@ -8125,6 +8127,7 @@ internal sealed partial class PlayerWindow : Window
                     trackByPath[track.Path] = track;
                 }
                 RefreshTracks();
+                RestoreLastTrackIfReady();
                 RefreshSettings();
                 if (scanError != null) SetStatus("scanError", scanError);
                 else if (activeScans == 0) SetStatus("folderStatus", folder);
@@ -8326,6 +8329,9 @@ internal sealed partial class PlayerWindow : Window
         if (currentTrack != null && currentTrack != track && history.LastOrDefault() != currentTrack)
             history.Add(currentTrack);
         currentTrack = track;
+        savedState.LastTrackPath = track.Path;
+        saveTimer.Stop();
+        saveTimer.Start();
         track.IsNowPlaying = true;
         failureStreak = 0;
         MarkPlayingAlbum(track);
@@ -8349,6 +8355,22 @@ internal sealed partial class PlayerWindow : Window
             trackGrid.SelectedItem = track;
             trackGrid.ScrollIntoView(track);
         }
+    }
+
+    private void RestoreLastTrackIfReady()
+    {
+        if (restoredLastTrack || activeScans != 0 || String.IsNullOrWhiteSpace(savedState.LastTrackPath)) return;
+        Track last;
+        if (!trackByPath.TryGetValue(savedState.LastTrackPath, out last)) return;
+        restoredLastTrack = true;
+        currentTrack = last;
+        last.IsNowPlaying = false;
+        seekSlider.Value = 0;
+        elapsedText.Text = "0:00";
+        playButton.Content = "▶";
+        MarkPlayingAlbum(null);
+        LoadCover(last);
+        UpdateNowPlaying();
     }
 
     private void HandlePlaybackEnded()

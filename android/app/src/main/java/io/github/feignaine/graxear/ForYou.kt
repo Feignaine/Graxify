@@ -702,12 +702,12 @@ private fun drawLyricsStory(context: Context, title: String, artist: String, cov
     if (art != null) {
         val cropWidth = (art.height * 9 / 16).coerceAtMost(art.width)
         val crop = Bitmap.createBitmap(art, (art.width - cropWidth) / 2, 0, cropWidth, art.height)
-        val soft = Bitmap.createScaledBitmap(crop, 54, 96, true)
+        // Keep the source artwork sharp; use a translucent dark wash for a soft background.
         val image = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             isFilterBitmap = true
-            alpha = 150
+            alpha = 105
         }
-        canvas.drawBitmap(soft, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), image)
+        canvas.drawBitmap(crop, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), image)
     }
     val shade = Paint().apply {
         shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(),
@@ -752,7 +752,6 @@ private fun drawLyricsStory(context: Context, title: String, artist: String, cov
     canvas.text(artist, thumb.right + 28f, ruleY + 137f, paint(0xCCFFFFFF.toInt(), 27f), 650f)
 
     val footerPaint = paint(0xBFFFFFFF.toInt(), 24f, true)
-    canvas.text("LYRICS  Â·  GRAXIFY", 540f, 1515f, footerPaint, 900f, center = true)
     val icon = 42f
     val pill = RectF(540f - 153f, 1650f, 540f + 153f, 1722f)
     canvas.drawRoundRect(pill, 36f, 36f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33201D29 })

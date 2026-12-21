@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.feignaine.graxear"
         minSdk = 26
         targetSdk = 34
-        versionCode = 20
-        versionName = "1.9.4"
+        versionCode = 21
+        versionName = "1.9.6"
     }
 
     signingConfigs {

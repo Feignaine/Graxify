@@ -251,10 +251,11 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-    // Swiping the app away keeps the music going; it only stops if nothing is playing.
+    // Explicitly stop playback when the app is dismissed from Recents.
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0 || p.playbackState == Player.STATE_ENDED) stopSelf()
+        p?.stop()
+        stopSelf()
     }
 
     override fun onDestroy() {
