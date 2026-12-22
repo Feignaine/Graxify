@@ -951,20 +951,6 @@ fun sharePicture(context: Context, name: String, bitmap: Bitmap) {
     }
 }
 
-/** Shares a user-selected gallery video so it can be used as an Instagram Story background. */
-fun shareStoryVideo(context: Context, uri: Uri) {
-    try {
-        val send = Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = android.content.ClipData.newRawUri(null, uri)
-        context.startActivity(Intent.createChooser(send, null)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            .apply { clipData = send.clipData })
-    } catch (e: Exception) {
-        android.widget.Toast.makeText(context, e.message ?: e.toString(), android.widget.Toast.LENGTH_SHORT).show()
-    }
-}
-
 // ───── The bar at the bottom ─────
 
 @Composable
@@ -1017,6 +1003,7 @@ object ForYouTexts {
         "fyVibe" to "Your vibe: %s", "fyVibe_night" to "Night owl", "fyVibe_morning" to "Early riser",
         "fyVibe_afternoon" to "Afternoon groover", "fyVibe_evening" to "Evening unwinder",
         "fySharePicture" to "Share picture", "fyShare" to "Share", "fyListening" to "Listening on Graxify",
+        "storyVideo" to "Story video", "changeBackground" to "Choose another video", "storySavedHint" to "The video is in Pictures/Graxify/Story. Share it to Instagram Story or another app.", "storyVideoHint" to "Mix this song with a background video, then share it to an Instagram Story.", "chooseBackground" to "Choose background video", "backgroundChosen" to "Background: %1\$s", "storyCreate" to "Create story video", "storyExporting" to "Making your story video… %1\$d%%", "storyNeedLocal" to "Story video needs a song saved on this phone. Play a local song first.", "storyError" to "Could not make the story video.", "storySaved" to "Story video saved", "storyShare" to "Share", "storyDuration" to "Length: %1\$s", "storyClose" to "Done",
         "soFriends" to "Friends listening", "soNow" to "now", "soMinutes" to "%d min ago", "soHours" to "%d h ago",
         "soFinding" to "Finding \"%s\"…", "soNotFound" to "\"%s\" could not be found.",
         "soShareActivity" to "Show mutuals what I listen to",
@@ -1047,6 +1034,7 @@ object ForYouTexts {
         "fyVibe" to "Vibe-mu: %s", "fyVibe_night" to "Burung hantu malam", "fyVibe_morning" to "Si pagi ceria",
         "fyVibe_afternoon" to "Penikmat siang", "fyVibe_evening" to "Teman senja",
         "fySharePicture" to "Bagikan gambar", "fyShare" to "Bagikan", "fyListening" to "Lagi dengerin di Graxify",
+        "storyVideo" to "Story video", "changeBackground" to "Pilih video lain", "storySavedHint" to "Video sudah disimpan di Pictures/Graxify/Story. Bagikan ke Story Instagram atau aplikasi lain.", "storyVideoHint" to "Gabungkan lagu ini dengan video latar, lalu bagikan ke Story Instagram.", "chooseBackground" to "Pilih video latar", "backgroundChosen" to "Latar: %1\$s", "storyCreate" to "Buat story video", "storyExporting" to "Menyusun story video… %1\$d%%", "storyNeedLocal" to "Story video butuh lagu yang tersimpan di ponsel. Putar lagu lokal dulu.", "storyError" to "Gagal membuat story video.", "storySaved" to "Story video disimpan", "storyShare" to "Bagikan", "storyDuration" to "Durasi: %1\$s", "storyClose" to "Selesai",
         "soFriends" to "Teman lagi dengerin", "soNow" to "sekarang", "soMinutes" to "%d mnt lalu", "soHours" to "%d jam lalu",
         "soFinding" to "Mencari \"%s\"…", "soNotFound" to "\"%s\" tidak ditemukan.",
         "soShareActivity" to "Tampilkan yang kudengar ke mutual",

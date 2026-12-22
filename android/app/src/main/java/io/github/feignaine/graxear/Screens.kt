@@ -916,6 +916,8 @@ fun PlayerScreen(state: AppState) {
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var dragging by remember { mutableStateOf<Float?>(null) }
+    var shareMenu by remember { mutableStateOf(false) }
+    var storyDialog by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             position = player.position
@@ -1018,9 +1020,36 @@ fun PlayerScreen(state: AppState) {
                     }
                 }
             }
-            if (item != null) IconButton(onClick = {
-                shareSong(state, song, titleOf(meta, item), song?.artist ?: meta.artist?.toString() ?: "", meta.artworkUri ?: item.mediaMetadata.artworkUri)
-            }) { Icon(Icons.Filled.Share, contentDescription = tr("fyShare"), tint = GxText) }
+            if (item != null) {
+                Box {
+                    IconButton(onClick = { shareMenu = true }) {
+                        Icon(Icons.Filled.Share, contentDescription = tr("fyShare"), tint = GxText)
+                    }
+                    DropdownMenu(expanded = shareMenu, onDismissRequest = { shareMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(tr("storyVideo")) },
+                            enabled = song?.local == true,
+                            onClick = {
+                                shareMenu = false
+                                storyDialog = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tr("fySharePicture")) },
+                            onClick = {
+                                shareMenu = false
+                                shareSong(
+                                    state,
+                                    song,
+                                    titleOf(meta, item),
+                                    song?.artist ?: meta.artist?.toString() ?: "",
+                                    meta.artworkUri ?: item.mediaMetadata.artworkUri,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
             if (song != null) {
                 val favorite = state.store.isFavorite(song)
                 IconButton(onClick = { state.toggleFavorite(song) }) {
@@ -1107,6 +1136,9 @@ fun PlayerScreen(state: AppState) {
         }
         OutputLabel(state)
         Spacer(Modifier.height(16.dp))
+    }
+    if (storyDialog && song != null) {
+        StoryVideoDialog(song) { storyDialog = false }
     }
 }
 
