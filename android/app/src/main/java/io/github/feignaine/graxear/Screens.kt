@@ -1234,6 +1234,22 @@ fun SettingsScreen(state: AppState) {
                     colors = SwitchDefaults.colors(checkedTrackColor = GxLime, checkedThumbColor = GxOnLime),
                 )
             })
+            SettingRow(tr("discordPresence"), tr("discordPresenceHint"), trailing = {
+                Switch(
+                    checked = store.discordPresence,
+                    onCheckedChange = { store.changeDiscordPresence(it) },
+                    colors = SwitchDefaults.colors(checkedTrackColor = GxLime, checkedThumbColor = GxOnLime),
+                )
+            })
+            if (store.discordPresence) {
+                SettingRow(tr("discordPaused"), trailing = {
+                    Switch(
+                        checked = store.discordPaused,
+                        onCheckedChange = { store.changeDiscordPaused(it) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = GxLime, checkedThumbColor = GxOnLime),
+                    )
+                })
+            }
 
             SectionHeading(tr("lyricsHeading"))
             SettingRow(tr("lyricsOnline"), tr("lyricsOnlineHint"), onClick = { store.changeLyricsOnline(!store.lyricsOnline) }, trailing = {
@@ -1288,7 +1304,6 @@ fun SettingsScreen(state: AppState) {
                 onClick = { if (update != null) state.updater.showing = true else state.updater.check(force = true) }, trailing = {
                     if (state.updater.checking) CircularProgressIndicator(Modifier.size(20.dp), color = GxLime, strokeWidth = 2.dp)
                 })
-            SettingRow(tr("discordNote"))
         }
     }
 }

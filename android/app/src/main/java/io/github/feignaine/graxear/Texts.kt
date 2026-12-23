@@ -198,7 +198,9 @@ object Texts {
         "rescanHint" to "Graxify finds music anywhere on the phone, including SD cards.",
         "about" to "ABOUT", "version" to "Version %s",
         "aboutHint" to "Free, open-source music player (MIT License). Uses AndroidX Media3, Jetpack Compose and Coil (Apache License 2.0). Radio stations from radio-browser.info.",
-        "discordNote" to "The Discord “Listening to” status is in the Windows and Linux versions.",
+        "discordPresence" to "Discord Rich Presence",
+        "discordPresenceHint" to "Show the track playing in Graxify on your Discord profile. Requires the Discord Android app. Local cover art is not uploaded.",
+        "discordPaused" to "Show when paused",
         "eqEnable" to "Equalizer on", "eqPresets" to "PRESETS", "eqBands" to "BANDS", "eqCustom" to "Custom", "eqReset" to "Reset",
         "eqUnavailable" to "This phone's equalizer is not available right now. Play a song and try again.",
         // Online: music server and internet radio
@@ -445,7 +447,9 @@ object Texts {
         "rescanHint" to "Graxify mencari musik di seluruh HP, termasuk kartu SD.",
         "about" to "TENTANG", "version" to "Versi %s",
         "aboutHint" to "Pemutar musik gratis dan open source (Lisensi MIT). Memakai AndroidX Media3, Jetpack Compose, dan Coil (Apache License 2.0). Stasiun radio dari radio-browser.info.",
-        "discordNote" to "Status Discord “Listening to” ada di versi Windows dan Linux.",
+        "discordPresence" to "Discord Rich Presence",
+        "discordPresenceHint" to "Tampilkan lagu yang diputar di Graxify pada profil Discord. Perlu aplikasi Discord Android. Cover lokal tidak diunggah.",
+        "discordPaused" to "Tampilkan saat dijeda",
         "eqEnable" to "Equalizer aktif", "eqPresets" to "PRESET", "eqBands" to "BAND", "eqCustom" to "Kustom", "eqReset" to "Reset",
         "eqUnavailable" to "Equalizer HP ini sedang tidak tersedia. Putar lagu dulu, lalu coba lagi.",
         // Online: server musik dan radio internet

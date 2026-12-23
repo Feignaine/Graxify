@@ -16,8 +16,8 @@ android {
         applicationId = "io.github.feignaine.graxear"
         minSdk = 26
         targetSdk = 34
-        versionCode = 24
-        versionName = "1.9.9"
+        versionCode = 25
+        versionName = "1.9.10"
     }
 
     signingConfigs {
@@ -33,6 +33,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".test"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -51,6 +54,7 @@ android {
         jvmTarget = "17"
     }
     buildFeatures {
+        aidl = true
         compose = true
         buildConfig = true
     }

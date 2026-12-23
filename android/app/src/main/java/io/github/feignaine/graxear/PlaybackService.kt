@@ -42,6 +42,7 @@ class PlaybackService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private var newPlaylist = false
     private lateinit var prefs: SharedPreferences
+    private var discordPresence: DiscordPresencePublisher? = null
     private var equalizer: Equalizer? = null
     private var appliedPreset = Int.MIN_VALUE
 
@@ -68,6 +69,7 @@ class PlaybackService : MediaSessionService() {
             Keys.PLAY_IN_CALLS -> watchCalls()
             Keys.EQ_ENABLED, Keys.EQ_PRESET, Keys.EQ_LEVELS -> applyEqualizer()
             Keys.SLEEP_AT -> applySleep()
+            Keys.DISCORD_PRESENCE, Keys.DISCORD_PAUSED -> refreshDiscordPresence()
         }
     }
 
@@ -93,7 +95,12 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true) // pause when headphones are unplugged
             .setWakeMode(C.WAKE_MODE_NETWORK) // keeps Wi-Fi awake while streaming with the screen off
             .build()
+        discordPresence = DiscordPresencePublisher(this, player, prefs)
         player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                discordPresence?.update()
+            }
+
             override fun onAudioSessionIdChanged(audioSessionId: Int) = attachEqualizer(audioSessionId)
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -196,6 +203,7 @@ class PlaybackService : MediaSessionService() {
         })
 
         prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        refreshDiscordPresence()
         applySkipSilence()
         watchCalls()
         attachEqualizer(player.audioSessionId)
@@ -205,6 +213,23 @@ class PlaybackService : MediaSessionService() {
     // ── Sleep timer ──
     private val sleepCheck = object : Runnable {
         override fun run() = applySleep()
+    }
+
+    private val discordHeartbeat = object : Runnable {
+        override fun run() {
+            discordPresence?.update()
+            if (prefs.getBoolean(Keys.DISCORD_PRESENCE, false)) {
+                handler.postDelayed(this, DiscordPresence.RETRY_MS)
+            }
+        }
+    }
+
+    private fun refreshDiscordPresence() {
+        discordPresence?.update()
+        handler.removeCallbacks(discordHeartbeat)
+        if (prefs.getBoolean(Keys.DISCORD_PRESENCE, false)) {
+            handler.postDelayed(discordHeartbeat, DiscordPresence.RETRY_MS)
+        }
     }
 
     /** Pauses at the chosen time, fading out over the last [SleepFadeMs]; or at the end of the current song. */
@@ -255,11 +280,14 @@ class PlaybackService : MediaSessionService() {
     override fun onTaskRemoved(rootIntent: Intent?) {
         val p = session?.player
         p?.stop()
+        discordPresence?.close()
         stopSelf()
     }
 
     override fun onDestroy() {
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        discordPresence?.close()
+        discordPresence = null
         handler.removeCallbacksAndMessages(null)
         equalizer?.release()
         equalizer = null

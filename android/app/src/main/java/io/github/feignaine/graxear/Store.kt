@@ -16,6 +16,8 @@ object Keys {
     const val LANGUAGE = "language"
     const val SKIP_SILENCE = "skip_silence"
     const val PLAY_IN_CALLS = "play_in_calls"
+    const val DISCORD_PRESENCE = "discord_presence"
+    const val DISCORD_PAUSED = "discord_paused"
     /** Sleep timer: when to pause (epoch ms), -1 for "at the end of this song", 0 or missing for off. */
     const val SLEEP_AT = "sleep_at"
     const val AUTOPLAY = "autoplay"
@@ -86,6 +88,10 @@ class Store(context: Context) {
     var skipSilence by mutableStateOf(prefs.getBoolean(Keys.SKIP_SILENCE, false))
         private set
     var playInCalls by mutableStateOf(prefs.getBoolean(Keys.PLAY_IN_CALLS, false))
+        private set
+    var discordPresence by mutableStateOf(prefs.getBoolean(Keys.DISCORD_PRESENCE, false))
+        private set
+    var discordPaused by mutableStateOf(prefs.getBoolean(Keys.DISCORD_PAUSED, false))
         private set
     /** The sleep timer, kept in the settings so the playback service sees it even when the app is closed. */
     var sleepAt by mutableStateOf(prefs.getLong(Keys.SLEEP_AT, 0L))
@@ -282,6 +288,16 @@ class Store(context: Context) {
     fun changePlayInCalls(value: Boolean) {
         playInCalls = value
         prefs.edit().putBoolean(Keys.PLAY_IN_CALLS, value).apply()
+    }
+
+    fun changeDiscordPresence(value: Boolean) {
+        discordPresence = value
+        prefs.edit().putBoolean(Keys.DISCORD_PRESENCE, value).apply()
+    }
+
+    fun changeDiscordPaused(value: Boolean) {
+        discordPaused = value
+        prefs.edit().putBoolean(Keys.DISCORD_PAUSED, value).apply()
     }
 
     fun setMinDuration(seconds: Int) {

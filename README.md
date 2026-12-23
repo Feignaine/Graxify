@@ -126,8 +126,8 @@ These are in the Windows, Linux and Android versions.
 - **Online tab**: search and stream songs from YouTube Music, with song radio; see [Online](#online-youtube-music-music-server-and-radio).
 - Streaming from your own music server and internet radio; see [Online](#online-youtube-music-music-server-and-radio).
 - *Keep playing during calls* (Settings, off by default): music goes on during calls in apps such as Discord and WhatsApp. Normal phone calls still pause it.
+- **Discord Rich Presence** (Settings, off by default): share the current title and artist with Discord Android; an HTTPS cover URL is shown when available. Local cover art is never uploaded. *Show when paused* is optional.
 - Settings: language (English / Bahasa Indonesia), skip silence, hide short clips such as ringtones (30 s by default), rescan.
-- The Discord "Listening to" card is not available on Android: Discord's local connection only exists in the desktop app.
 
 **Building:** open the `android` folder in Android Studio, or run `gradle assembleRelease` (Gradle 8.9, JDK 17). GitHub Actions builds the APK on every push and adds it to the release when a version tag is pushed. Release builds are signed with the key in the `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` repository secrets; without them the APK is signed with a debug key. The Android version number is `versionName` / `versionCode` in `android/app/build.gradle.kts`.
 

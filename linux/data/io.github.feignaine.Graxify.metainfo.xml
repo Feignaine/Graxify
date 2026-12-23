@@ -34,6 +34,11 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.10" date="2026-12-23">
+      <description>
+        <p>Android: Discord Rich Presence for the track playing in Graxify.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-17">
       <description>
         <p>First Linux version.</p>
