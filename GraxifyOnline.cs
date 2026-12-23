@@ -1027,7 +1027,7 @@ internal static class OnlineAudio
         StreamDownload download = null;
         for (int attempt = 0; download == null; attempt++)
         {
-            try { download = new StreamDownload(YouTubeMusic.AudioUrl(id), YouTubeMusic.VisionAgent); }
+            try { download = new StreamDownload(YouTubeMusic.AudioUrl(id, YouTubeMusic.MaxKbpsProvider()), YouTubeMusic.VisionAgent); }
             catch (WebException ex)
             {
                 HttpWebResponse response = ex.Response as HttpWebResponse;

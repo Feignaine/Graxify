@@ -43,7 +43,7 @@ sealed interface Screen {
     data object Favorites : Screen
     data object Downloads : Screen
     data class AlbumPage(val albumId: Long) : Screen
-    data class ArtistPage(val name: String) : Screen
+    data class ArtistPage(val name: String, val source: String? = null) : Screen
     data class PlaylistPage(val id: String) : Screen
     data object Recap : Screen
 }

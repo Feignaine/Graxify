@@ -43,6 +43,9 @@ internal class DiscordPresencePublisher(
     )
 
     private val appContext = context.applicationContext
+    private val artworkCache = DiscordArtworkCache(
+        appContext.getSharedPreferences("discord_artwork_cache", Context.MODE_PRIVATE),
+    )
     private val worker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "Graxify Discord Presence").apply { isDaemon = true }
     }
@@ -51,7 +54,6 @@ internal class DiscordPresencePublisher(
     }
     @Volatile private var closed = false
     @Volatile private var latestSnapshot: Snapshot? = null
-    private val artworkCache = mutableMapOf<String, String?>()
     private val pendingArtwork = mutableSetOf<String>()
     private var serviceBound = false
     private var serviceBinding = false
@@ -189,8 +191,9 @@ internal class DiscordPresencePublisher(
         }
 
         val artworkKey = artworkKey(snapshot)
-        val artwork = snapshot.artworkUrl ?: artworkCache[artworkKey]
-        if (artwork == null && !artworkCache.containsKey(artworkKey)) {
+        val cachedArtwork = artworkCache.get(artworkKey)
+        val artwork = snapshot.artworkUrl ?: cachedArtwork?.artworkUrl
+        if (snapshot.artworkUrl == null && cachedArtwork == null) {
             requestArtwork(snapshot, artworkKey)
         }
         val cardSnapshot = if (artwork == snapshot.artworkUrl) snapshot else snapshot.copy(artworkUrl = artwork)
@@ -234,7 +237,7 @@ internal class DiscordPresencePublisher(
                 val result = DiscordArtworkLookup.find(snapshot.artist, snapshot.album, snapshot.title)
                 dispatch {
                     pendingArtwork.remove(key)
-                    artworkCache[key] = result
+                    artworkCache.put(key, result)
                     if (result == null) Log.d(TAG, "No public cover found for ${snapshot.artist} - ${snapshot.title}")
                     val latest = latestSnapshot
                     if (latest != null && artworkKey(latest) == key) publish(latest)

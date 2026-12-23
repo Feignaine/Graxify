@@ -54,6 +54,7 @@ internal static class YouTubeMusic
     private static readonly Dictionary<string, KeyValuePair<string, DateTime>> links = new Dictionary<string, KeyValuePair<string, DateTime>>();
     private static readonly Random random = new Random();
     private static string visitorData;
+    public static Func<int> MaxKbpsProvider = delegate { return 0; };
 
     public static string VisionAgent
     {
@@ -223,10 +224,16 @@ internal static class YouTubeMusic
     // A link to the song's audio (AAC in MP4, which Windows can play), valid for a few hours.
     public static string AudioUrl(string id)
     {
+        return AudioUrl(id, 0);
+    }
+
+    public static string AudioUrl(string id, int maxKbps)
+    {
+        string cacheKey = id + "|" + maxKbps.ToString(CultureInfo.InvariantCulture);
         lock (gate)
         {
             KeyValuePair<string, DateTime> known;
-            if (links.TryGetValue(id, out known) && DateTime.UtcNow - known.Value < TimeSpan.FromHours(2)) return known.Key;
+            if (links.TryGetValue(cacheKey, out known) && DateTime.UtcNow - known.Value < TimeSpan.FromHours(2)) return known.Key;
         }
         Dictionary<string, object> body = Body(VisionClient(Visitor()));
         body["videoId"] = id;
@@ -242,23 +249,32 @@ internal static class YouTubeMusic
             if (reason.IndexOf("bot", StringComparison.OrdinalIgnoreCase) >= 0) throw new YouTubeBlockedException(reason);
             throw new IOException(reason.Length > 0 ? reason : "YouTube does not play this song (" + status + ").");
         }
-        // AAC (itag 140, then 139): Windows decodes it without extra codecs.
-        string url = null;
-        foreach (string itag in new[] { "140", "139" })
+        // AAC (itag 140 and 139) is supported by Windows without extra codecs.
+        List<KeyValuePair<int, string>> audio = new List<KeyValuePair<int, string>>();
+        foreach (object format in Web.Items(Dig(reply, "streamingData", "adaptiveFormats")))
         {
-            foreach (object format in Web.Items(Dig(reply, "streamingData", "adaptiveFormats")))
-            {
-                if (Text(Web.Child(format, "itag")) != itag) continue;
-                string audioTrack = Text(Dig(format, "audioTrack", "audioIsDefault"));
-                if (audioTrack.Length > 0 && !String.Equals(audioTrack, "true", StringComparison.OrdinalIgnoreCase)) continue;
-                url = Text(Web.Child(format, "url"));
-                if (url.Length > 0) break;
-            }
-            if (!String.IsNullOrEmpty(url)) break;
+            int itag = Web.Int(format, "itag");
+            if (itag != 140 && itag != 139) continue;
+            string audioTrack = Text(Dig(format, "audioTrack", "audioIsDefault"));
+            if (audioTrack.Length > 0 && !String.Equals(audioTrack, "true", StringComparison.OrdinalIgnoreCase)) continue;
+            string url = Text(Web.Child(format, "url"));
+            if (url.Length == 0) continue;
+            int bitsPerSecond = Web.Int(format, "averageBitrate");
+            if (bitsPerSecond <= 0) bitsPerSecond = Web.Int(format, "bitrate");
+            if (bitsPerSecond <= 0) bitsPerSecond = itag == 140 ? 128000 : 48000;
+            audio.Add(new KeyValuePair<int, string>(bitsPerSecond / 1000, url));
         }
-        if (String.IsNullOrEmpty(url)) throw new IOException("YouTube sent no audio for this song.");
-        lock (gate) links[id] = new KeyValuePair<string, DateTime>(url, DateTime.UtcNow);
-        return url;
+        if (audio.Count == 0) throw new IOException("YouTube sent no audio for this song.");
+        audio.Sort(delegate(KeyValuePair<int, string> left, KeyValuePair<int, string> right)
+        {
+            return right.Key.CompareTo(left.Key);
+        });
+        KeyValuePair<int, string> chosen = maxKbps <= 0
+            ? audio[0]
+            : audio.FirstOrDefault(item => item.Key > 0 && item.Key <= maxKbps);
+        if (String.IsNullOrEmpty(chosen.Value)) chosen = audio[audio.Count - 1];
+        lock (gate) links[cacheKey] = new KeyValuePair<string, DateTime>(chosen.Value, DateTime.UtcNow);
+        return chosen.Value;
     }
 
     // A refused link: the next one is asked for with a new visitor too, since YouTube can refuse all links of one.
@@ -266,7 +282,8 @@ internal static class YouTubeMusic
     {
         lock (gate)
         {
-            links.Remove(id);
+            foreach (string key in links.Keys.Where(key => key.StartsWith(id + "|", StringComparison.Ordinal)).ToList())
+                links.Remove(key);
             visitorData = null;
         }
     }

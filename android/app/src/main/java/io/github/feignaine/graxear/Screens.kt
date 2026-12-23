@@ -142,7 +142,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 const val ProjectUrl = "https://github.com/Feignaine/Graxify"
@@ -229,7 +231,7 @@ fun GraxifyApp(state: AppState) {
                             Screen.Favorites -> FavoritesScreen(state)
                             Screen.Downloads -> DownloadsScreen(state)
                             is Screen.AlbumPage -> AlbumScreen(state, page.albumId)
-                            is Screen.ArtistPage -> ArtistScreen(state, page.name)
+                            is Screen.ArtistPage -> ArtistScreen(state, page.name, page.source)
                             is Screen.PlaylistPage -> PlaylistScreen(state, page.id)
                             Screen.Recap -> RecapScreen(state)
                         } }
@@ -506,13 +508,33 @@ fun AlbumScreen(state: AppState, albumId: Long) {
 }
 
 @Composable
-fun ArtistScreen(state: AppState, name: String) {
-    val artist = state.library.artist(name)
+fun ArtistScreen(state: AppState, name: String, source: String? = null) {
+    val artist = if (source == null) state.library.artist(name) else null
+    var remoteSongs by remember(name, source) { mutableStateOf<List<Song>?>(null) }
+    var remoteError by remember(name, source) { mutableStateOf<String?>(null) }
+    LaunchedEffect(name, source) {
+        if (source != null) {
+            remoteSongs = null
+            remoteError = null
+            try {
+                remoteSongs = withContext(Dispatchers.IO) {
+                    val results = when (source) {
+                        "audius" -> Audius.search(name)
+                        "jamendo" -> Jamendo.search(name)
+                        else -> YouTube.search(name).songs
+                    }
+                    results.filter { it.artist.contains(name, ignoreCase = true) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                remoteError = e.message ?: "Unknown error"
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         TopBar(artistLabel(name), state, back = true)
-        if (artist == null) {
-            Hint(tr("noResults"))
-        } else {
+        if (artist != null) {
             AlbumGrid(state, artist.albums) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     CollectionHeader(
@@ -524,6 +546,43 @@ fun ArtistScreen(state: AppState, name: String) {
                         onPlay = { state.player.play(artist.songs) },
                         onShuffle = { state.player.play(artist.songs, shuffled = true) },
                     )
+                }
+            }
+        } else if (source == null) {
+            Hint(tr("noResults"))
+        } else if (remoteSongs == null && remoteError == null) {
+            Hint(tr("artistLoading"))
+        } else if (remoteError != null) {
+            Hint(trf("artistLoadFailed", remoteError!!))
+        } else if (remoteSongs.isNullOrEmpty()) {
+            Hint(tr("noResults"))
+        } else {
+            val songs = remoteSongs!!
+            LazyColumn {
+                item {
+                    CollectionHeader(
+                        cover = songs.firstOrNull()?.artworkUri,
+                        title = artistLabel(name),
+                        subtitle = when (source) {
+                            "audius" -> "Audius"
+                            "jamendo" -> "Jamendo"
+                            else -> "YouTube Music"
+                        },
+                        detail = trf("songCount", songs.size),
+                        onSubtitle = null,
+                        onPlay = {
+                            if (source == "youtube") state.playYouTube(songs, 0) else state.player.play(songs)
+                        },
+                        onShuffle = {
+                            if (source == "youtube") state.seen(songs)
+                            state.player.play(songs, shuffled = true)
+                        },
+                    )
+                }
+                itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
+                    SongRow(state, song, onClick = {
+                        if (source == "youtube") state.playYouTube(songs, index) else state.player.play(songs, index)
+                    })
                 }
             }
         }
@@ -969,14 +1028,24 @@ fun PlayerScreen(state: AppState) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 val album = song?.let { state.library.albumOf(it) }
+                val artistName = album?.artist?.takeIf { it.isNotBlank() }
+                    ?: song?.artist?.takeIf { it.isNotBlank() }
+                    ?: meta.artist?.toString()
+                    ?: item?.mediaMetadata?.artist?.toString().orEmpty()
+                val artistSource = when {
+                    song?.audius == true -> "audius"
+                    song?.jamendo == true -> "jamendo"
+                    song?.youtube == true -> "youtube"
+                    else -> null
+                }
                 Text(
-                    song?.let { artistLabel(it.artist) } ?: meta.artist?.toString() ?: item?.mediaMetadata?.artist?.toString() ?: "",
+                    artistLabel(artistName),
                     color = GxLimeText,
                     fontSize = 15.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp).clickable(enabled = album != null) {
-                        if (album != null) state.open(Screen.ArtistPage(album.artist))
+                    modifier = Modifier.padding(top = 4.dp).clickable(enabled = artistName.isNotBlank() && !player.isRadio) {
+                        state.open(Screen.ArtistPage(artistName, artistSource))
                     },
                 )
                 if (song?.remote == true || player.isRadio) {
@@ -1208,6 +1277,13 @@ fun SettingsScreen(state: AppState) {
             })
 
             SectionHeading(tr("playback"))
+            SettingRow(tr("streamQuality"), tr("streamQualityHint"), below = {
+                val qualities = listOf("auto", "low", "medium", "high", "original")
+                val labels = listOf("qualityAuto", "qualityLow", "qualityMedium", "qualityHigh", "qualityOriginal").map { tr(it) }
+                ChoiceChips(labels, qualities.indexOf(store.streamQuality).coerceAtLeast(0)) {
+                    store.changeStreamQuality(qualities[it])
+                }
+            })
             SettingRow(tr("equalizer"), tr("equalizerHint"), onClick = { state.open(Screen.Equalizer) }, trailing = {
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = GxMuted)
             })

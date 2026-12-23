@@ -299,14 +299,18 @@ class PlaybackService : MediaSessionService() {
         super.onDestroy()
     }
 
-    /** YouTube audio quality: the best on Wi-Fi, up to the "mobile data" bit rate otherwise. */
+    /** YouTube only has lossy streams; request a suitable ceiling or its highest available stream. */
     private fun youTubeKbps(): Int {
         val metered = try {
             getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered
         } catch (e: Exception) {
             false
         }
-        return if (metered) prefs.getInt(Keys.MOBILE_BITRATE, 192) else 0
+        return youtubeMaxKbps(
+            prefs.getString(Keys.STREAM_QUALITY, "auto") ?: "auto",
+            metered,
+            prefs.getInt(Keys.MOBILE_BITRATE, 192),
+        )
     }
 
     private fun musicAttributes(usage: Int) =

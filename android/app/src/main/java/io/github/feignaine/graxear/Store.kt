@@ -47,8 +47,17 @@ object Keys {
     const val SERVER_SALT = "server_salt"
     const val SERVER_TOKEN = "server_token"
     const val MOBILE_BITRATE = "mobile_bitrate"
+    const val STREAM_QUALITY = "stream_quality"
     const val RADIO_SAVED = "radio_saved"
     const val ONLINE_ONLY = "online_only"
+}
+
+internal fun youtubeMaxKbps(quality: String, metered: Boolean, mobileBitRate: Int): Int = when (quality) {
+    "low" -> 64
+    "medium" -> 128
+    "high" -> 320
+    "original" -> 0
+    else -> if (metered) mobileBitRate else 0
 }
 
 /** Songs are stored by file path, which stays the same when Android rescans the phone. */
@@ -125,6 +134,10 @@ class Store(context: Context) {
         private set
     /** Bit rate (kbps) for server songs on mobile data; 0 = original quality. */
     var mobileBitRate by mutableIntStateOf(prefs.getInt(Keys.MOBILE_BITRATE, 192))
+        private set
+    var streamQuality by mutableStateOf(
+        prefs.getString(Keys.STREAM_QUALITY, "auto")?.takeIf { it in setOf("auto", "low", "medium", "high", "original") } ?: "auto",
+    )
         private set
     var savedStations by mutableStateOf(loadStations())
         private set
@@ -414,6 +427,12 @@ class Store(context: Context) {
     fun changeMobileBitRate(value: Int) {
         mobileBitRate = value
         prefs.edit().putInt(Keys.MOBILE_BITRATE, value).apply()
+    }
+
+    fun changeStreamQuality(value: String) {
+        val selected = value.takeIf { it in setOf("auto", "low", "medium", "high", "original") } ?: "auto"
+        streamQuality = selected
+        prefs.edit().putString(Keys.STREAM_QUALITY, selected).apply()
     }
 
     fun isSaved(station: Station): Boolean = savedStations.any { it.id == station.id }

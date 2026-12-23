@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.11";
+    public const string Version = "1.9.12";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -153,6 +153,7 @@ internal sealed class PlayerState
     [DataMember] public List<string> YouTubeRecent { get; set; }
     [DataMember] public bool? Autoplay { get; set; }
     [DataMember] public string OnlineSource { get; set; }
+    [DataMember] public string YouTubeQuality { get; set; }
     [DataMember] public bool? LyricsOnline { get; set; }
     [DataMember] public string JamMember { get; set; }
     [DataMember] public string JamName { get; set; }
@@ -3550,6 +3551,7 @@ internal sealed partial class PlayerWindow : Window
     private string selectedArtist;
     private string selectedAlbum;
     private string replayGainMode = "track";
+    private volatile string youtubeQuality = "auto";
     private bool exclusiveOutput;
     private bool gapless = true;
     private bool updatingBrowser;
@@ -3654,6 +3656,8 @@ internal sealed partial class PlayerWindow : Window
         MigrateOldSettings();
         savedState = LoadState();
         language = savedState.Language == "en" ? "en" : "id";
+        youtubeQuality = IsYouTubeQuality(savedState.YouTubeQuality) ? savedState.YouTubeQuality : "auto";
+        YouTubeMusic.MaxKbpsProvider = delegate { return YouTubeMaxKbps(youtubeQuality); };
         foreach (string folder in savedState.Folders)
         {
             if (!String.IsNullOrWhiteSpace(folder) && knownFolders.Add(folder)) libraryFolders.Add(folder);
@@ -5538,6 +5542,15 @@ internal sealed partial class PlayerWindow : Window
         AddOnlineSettings();
 
         AddSettingsHeading(T("settingsPlayback"));
+        string[] qualityValues = { "auto", "low", "medium", "high", "original" };
+        string[] qualityLabels = { T("qualityAuto"), T("qualityLow"), T("qualityMedium"), T("qualityHigh"), T("qualityOriginal") };
+        AddSettingsRow(T("streamQuality"), T("streamQualityHint"),
+            MakeChoice(qualityLabels, Array.IndexOf(qualityValues, youtubeQuality), delegate(int index)
+            {
+                youtubeQuality = qualityValues[index];
+                SaveState();
+                RefreshSettings();
+            }));
         AddSettingsRow(T("settingsOutput"), T("outputTip"),
             MakeChoice(new[] { T("settingsShared"), T("settingsExclusive") }, exclusiveOutput ? 1 : 0, delegate(int index)
             {
@@ -5614,6 +5627,22 @@ internal sealed partial class PlayerWindow : Window
             OpenFolder(dataDirectory);
         };
         AddSettingsRow(T(AppInfo.Portable ? "settingsDataPortable" : "settingsData"), dataDirectory, data);
+    }
+
+    private static bool IsYouTubeQuality(string quality)
+    {
+        return quality == "auto" || quality == "low" || quality == "medium" || quality == "high" || quality == "original";
+    }
+
+    private static int YouTubeMaxKbps(string quality)
+    {
+        switch (quality)
+        {
+            case "low": return 64;
+            case "medium": return 128;
+            case "high": return 320;
+            default: return 0;
+        }
     }
 
     private void AddSettingsHeading(string text)
@@ -6574,6 +6603,10 @@ internal sealed partial class PlayerWindow : Window
             { "removeFolderMessage", "{0}\n\nIts songs leave the library. The files stay on your disk, and playlists and favorites keep them for when you add the folder again." },
             { "folderRemoved", "Folder removed from the library · {0}" },
             { "settingsPlayback", "PLAYBACK" }, { "settingsOutput", "Audio output" },
+            { "streamQuality", "YouTube Music quality" },
+            { "streamQualityHint", "Applies to the next YouTube Music stream. The bitrate is a ceiling and the source may provide less. YouTube is lossy, not true lossless; Lossless/Original asks for the best available stream. Local files are unchanged." },
+            { "qualityAuto", "Auto" }, { "qualityLow", "Low" }, { "qualityMedium", "Medium" }, { "qualityHigh", "High" },
+            { "qualityOriginal", "Lossless / original" },
             { "settingsShared", "Shared" }, { "settingsExclusive", "Exclusive" },
             { "settingsGainTrack", "Track" }, { "settingsGainAlbum", "Album" },
             { "settingsOn", "On" }, { "settingsOff", "Off" },
@@ -6729,6 +6762,10 @@ internal sealed partial class PlayerWindow : Window
             { "removeFolderMessage", "{0}\n\nLagu-lagunya keluar dari pustaka. File-nya tetap ada di disk, dan playlist serta favorit tetap menyimpannya kalau folder ini ditambahkan lagi." },
             { "folderRemoved", "Folder dihapus dari pustaka · {0}" },
             { "settingsPlayback", "PEMUTARAN" }, { "settingsOutput", "Output audio" },
+            { "streamQuality", "Kualitas YouTube Music" },
+            { "streamQualityHint", "Berlaku untuk streaming YouTube Music berikutnya. Bitrate adalah batas maksimum dan sumber bisa memberi kualitas lebih rendah. YouTube memakai audio lossy, bukan lossless sejati; Lossless/Asli meminta kualitas terbaik yang tersedia. File lokal tidak berubah." },
+            { "qualityAuto", "Otomatis" }, { "qualityLow", "Rendah" }, { "qualityMedium", "Sedang" }, { "qualityHigh", "Tinggi" },
+            { "qualityOriginal", "Lossless / asli" },
             { "settingsShared", "Bersama" }, { "settingsExclusive", "Eksklusif" },
             { "settingsGainTrack", "Per lagu" }, { "settingsGainAlbum", "Per album" },
             { "settingsOn", "Aktif" }, { "settingsOff", "Mati" },
@@ -8035,6 +8072,7 @@ internal sealed partial class PlayerWindow : Window
                 Folders = new List<string>(libraryFolders),
                 Favorites = new List<string>(favorites),
                 OutputMode = exclusiveOutput ? "exclusive" : "shared",
+                YouTubeQuality = youtubeQuality,
                 ReplayGain = replayGainMode,
                 Gapless = gapless,
                 Volume = volumeSlider == null ? 0.75 : volumeSlider.Value,

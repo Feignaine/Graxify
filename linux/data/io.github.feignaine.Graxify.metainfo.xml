@@ -34,9 +34,14 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.12" date="2026-12-23">
+      <description>
+        <p>Windows and Android: choose YouTube Music stream quality. Android: open an artist's catalog from the player.</p>
+      </description>
+    </release>
     <release version="1.9.11" date="2026-12-23">
       <description>
-        <p>Android: Discord Rich Presence with public cover lookup from iTunes and Deezer using track metadata. Local images are never uploaded.</p>
+        <p>Android: Discord Rich Presence with public artwork lookup and on-device 24-hour caching. Local images are never uploaded.</p>
       </description>
     </release>
     <release version="1.0.0" date="2026-12-17">
