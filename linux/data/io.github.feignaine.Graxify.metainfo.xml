@@ -34,9 +34,9 @@
     <binary>graxify</binary>
   </provides>
   <releases>
-    <release version="1.9.10" date="2026-12-23">
+    <release version="1.9.11" date="2026-12-23">
       <description>
-        <p>Android: Discord Rich Presence for the track playing in Graxify.</p>
+        <p>Android: Discord Rich Presence with public cover lookup from iTunes and Deezer using track metadata. Local images are never uploaded.</p>
       </description>
     </release>
     <release version="1.0.0" date="2026-12-17">

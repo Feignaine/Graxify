@@ -34,6 +34,7 @@ internal class DiscordPresencePublisher(
         val showPaused: Boolean,
         val title: String,
         val artist: String,
+        val album: String,
         val artworkUrl: String?,
         val playing: Boolean,
         val hasActiveItem: Boolean,
@@ -45,7 +46,13 @@ internal class DiscordPresencePublisher(
     private val worker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "Graxify Discord Presence").apply { isDaemon = true }
     }
+    private val artworkWorker = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Graxify Discord artwork").apply { isDaemon = true }
+    }
     @Volatile private var closed = false
+    @Volatile private var latestSnapshot: Snapshot? = null
+    private val artworkCache = mutableMapOf<String, String?>()
+    private val pendingArtwork = mutableSetOf<String>()
     private var serviceBound = false
     private var serviceBinding = false
     private var rpc: IDiscordRpcConnection? = null
@@ -115,6 +122,7 @@ internal class DiscordPresencePublisher(
         val title = (metadata.title ?: itemMetadata.title ?: metadata.displayTitle ?: itemMetadata.displayTitle
             ?: metadata.station ?: "").toString().trim()
         val artist = (metadata.artist ?: itemMetadata.artist ?: "").toString().trim()
+        val album = (metadata.albumTitle ?: itemMetadata.albumTitle ?: "").toString().trim()
         val artwork = (metadata.artworkUri ?: itemMetadata.artworkUri)?.toString()
             ?.takeIf { it.startsWith("https://") }
         val state = player.playbackState
@@ -124,18 +132,21 @@ internal class DiscordPresencePublisher(
             showPaused = prefs.getBoolean(Keys.DISCORD_PAUSED, false),
             title = title,
             artist = artist,
+            album = album,
             artworkUrl = artwork,
             playing = activeItem && player.playWhenReady,
             hasActiveItem = activeItem && title.isNotBlank(),
             positionMs = player.currentPosition.coerceAtLeast(0L),
             durationMs = player.duration.takeIf { it > 0L && it != C.TIME_UNSET } ?: 0L,
         )
+        latestSnapshot = snapshot
         dispatch { publish(snapshot) }
     }
 
     fun close() {
         if (closed) return
         closed = true
+        artworkWorker.shutdownNow()
         worker.execute {
             dropConnection(clear = true)
             worker.shutdownNow()
@@ -177,21 +188,28 @@ internal class DiscordPresencePublisher(
             schedulePauseExpiry(pausedAtMs!!, pauseAge)
         }
 
+        val artworkKey = artworkKey(snapshot)
+        val artwork = snapshot.artworkUrl ?: artworkCache[artworkKey]
+        if (artwork == null && !artworkCache.containsKey(artworkKey)) {
+            requestArtwork(snapshot, artworkKey)
+        }
+        val cardSnapshot = if (artwork == snapshot.artworkUrl) snapshot else snapshot.copy(artworkUrl = artwork)
+
         val wallNow = System.currentTimeMillis()
-        val endMs = if (snapshot.playing && snapshot.durationMs > 0L) {
-            wallNow + snapshot.durationMs - snapshot.positionMs.coerceIn(0L, snapshot.durationMs)
+        val endMs = if (cardSnapshot.playing && cardSnapshot.durationMs > 0L) {
+            wallNow + cardSnapshot.durationMs - cardSnapshot.positionMs.coerceIn(0L, cardSnapshot.durationMs)
         } else 0L
-        val key = listOf(snapshot.title, snapshot.artist, snapshot.artworkUrl.orEmpty(), snapshot.playing).joinToString("|")
-        val seeked = snapshot.playing && abs(endMs - lastEndMs) > SEEK_TOLERANCE_MS
+        val key = listOf(cardSnapshot.title, cardSnapshot.artist, cardSnapshot.artworkUrl.orEmpty(), cardSnapshot.playing).joinToString("|")
+        val seeked = cardSnapshot.playing && abs(endMs - lastEndMs) > SEEK_TOLERANCE_MS
         if (key == lastKey && !seeked && wallNow - lastPushMs < PUSH_INTERVAL_MS) return
 
         val frame = DiscordPresence.activityFrame(
-            title = snapshot.title,
-            artist = snapshot.artist,
-            artworkUrl = snapshot.artworkUrl,
-            playing = snapshot.playing,
-            positionMs = snapshot.positionMs,
-            durationMs = snapshot.durationMs,
+            title = cardSnapshot.title,
+            artist = cardSnapshot.artist,
+            artworkUrl = cardSnapshot.artworkUrl,
+            playing = cardSnapshot.playing,
+            positionMs = cardSnapshot.positionMs,
+            durationMs = cardSnapshot.durationMs,
             nowMs = wallNow,
             pid = Process.myPid(),
         )
@@ -208,6 +226,29 @@ internal class DiscordPresencePublisher(
             return
         }
     }
+
+    private fun requestArtwork(snapshot: Snapshot, key: String) {
+        if (!pendingArtwork.add(key)) return
+        try {
+            artworkWorker.execute {
+                val result = DiscordArtworkLookup.find(snapshot.artist, snapshot.album, snapshot.title)
+                dispatch {
+                    pendingArtwork.remove(key)
+                    artworkCache[key] = result
+                    if (result == null) Log.d(TAG, "No public cover found for ${snapshot.artist} - ${snapshot.title}")
+                    val latest = latestSnapshot
+                    if (latest != null && artworkKey(latest) == key) publish(latest)
+                }
+            }
+        } catch (error: RejectedExecutionException) {
+            pendingArtwork.remove(key)
+            if (!closed) Log.w(TAG, "Discord artwork lookup worker is unavailable", error)
+        }
+    }
+
+    private fun artworkKey(snapshot: Snapshot): String =
+        listOf(snapshot.artist, snapshot.album, snapshot.title)
+            .joinToString("|") { it.trim().lowercase() }
 
     private fun schedulePauseExpiry(pauseAt: Long, pauseAge: Long) {
         if (scheduledPauseAtMs == pauseAt) return
