@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.14";
+    public const string Version = "1.9.15";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -1542,6 +1542,19 @@ internal sealed class GaplessSource : ISampleProvider, IDisposable
 
     public TrackSegment Current { get { return current; } }
 
+    // The UI can query Position between a seek request and the next audio callback.
+    // Report the requested position during that short handoff so lyrics and the
+    // seek bar move with the seek instead of briefly snapping back to the old time.
+    public TimeSpan Position
+    {
+        get
+        {
+            long pending = Interlocked.Read(ref pendingSeekTicks);
+            return pending >= 0 ? TimeSpan.FromTicks(pending)
+                : current != null && current.Reader != null ? current.Reader.CurrentTime : TimeSpan.Zero;
+        }
+    }
+
     public bool Accepts(TrackSegment segment)
     {
         WaveFormat other = segment.Samples.WaveFormat;
@@ -1828,9 +1841,7 @@ internal sealed class AudioEngine : IDisposable
         {
             GaplessSource current = source;
             if (current == null) return TimeSpan.Zero;
-            TrackSegment segment = current.Current;
-            WaveStream reader = segment == null ? null : segment.Reader;
-            try { return reader == null ? TimeSpan.Zero : reader.CurrentTime; }
+            try { return current.Position; }
             catch { return TimeSpan.Zero; }
         }
     }
@@ -2031,7 +2042,9 @@ internal sealed class AudioEngine : IDisposable
             if (exclusive != null) return exclusive;
             ExclusiveFellBack = true;
         }
-        WasapiOut shared = new WasapiOut(AudioClientShareMode.Shared, true, 300);
+        // Keep queued audio short so seeking (including a click on a lyric line) is
+        // heard close to the time the UI jumps to, instead of after a long old buffer.
+        WasapiOut shared = new WasapiOut(AudioClientShareMode.Shared, true, 80);
         try
         {
             shared.Init(new SampleToWaveProvider(samples));

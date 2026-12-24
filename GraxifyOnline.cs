@@ -1373,7 +1373,9 @@ internal sealed partial class PlayerWindow
 
     private string DescribeOnlineError(Exception error)
     {
-        WebException web = error as WebException ?? error.InnerException as WebException;
+        while (error is AggregateException && error.InnerException != null) error = error.InnerException;
+        while (error.InnerException != null && !(error is WebException) && !(error is TimeoutException)) error = error.InnerException;
+        WebException web = error as WebException;
         if (error is TimeoutException) return T("errorConnect");
         if (error is YouTubeBlockedException) return T("ytBlocked");
         if (error.Message == "not-subsonic" || error is UriFormatException) return T("errorNotSubsonic");
@@ -1388,7 +1390,13 @@ internal sealed partial class PlayerWindow
             case WebExceptionStatus.SecureChannelFailure: return T("errorSsl");
             case WebExceptionStatus.ProtocolError:
                 HttpWebResponse response = web.Response as HttpWebResponse;
-                return response != null && response.StatusCode == HttpStatusCode.NotFound ? T("errorNotSubsonic") : web.Message;
+                if (response == null) return web.Message;
+                int status = (int)response.StatusCode;
+                if (status == 401) return T("errorAuth");
+                if (status == 403) return T("errorDenied");
+                if (status == 404) return T("errorNotSubsonic");
+                if (status == 429 || status >= 500) return T("errorServerBusy");
+                return web.Message;
             default: return web.Message;
         }
     }
@@ -1948,6 +1956,9 @@ internal static class OnlineTexts
         { "live", "LIVE" }, { "retry", "Try again" },
         { "errorHost", "Server not found. Check the address and your internet connection." },
         { "errorConnect", "Could not connect. Check the address and port, and that the server is running." },
+        { "errorAuth", "The server rejected this login. Check the username and password." },
+        { "errorDenied", "The server denied access. Check this account's permissions." },
+        { "errorServerBusy", "The server is busy or temporarily unavailable. Try again shortly." },
         { "errorSsl", "The secure connection failed. Check the server's certificate, or use http:// if it has none." },
         { "errorFormat", "This stream cannot be played on Windows." },
         { "errorNotSubsonic", "There is no Subsonic-compatible music server at this address." },
@@ -2000,6 +2011,9 @@ internal static class OnlineTexts
         { "live", "LIVE" }, { "retry", "Coba lagi" },
         { "errorHost", "Server tidak ditemukan. Periksa alamatnya dan koneksi internetmu." },
         { "errorConnect", "Gagal terhubung. Periksa alamat dan port, serta pastikan servernya menyala." },
+        { "errorAuth", "Server menolak login ini. Periksa nama pengguna dan kata sandinya." },
+        { "errorDenied", "Server menolak akses. Periksa izin akun ini." },
+        { "errorServerBusy", "Server sedang sibuk atau sementara tidak tersedia. Coba lagi sebentar lagi." },
         { "errorSsl", "Koneksi aman gagal. Periksa sertifikat server, atau pakai http:// kalau memang tidak punya." },
         { "errorFormat", "Siaran atau format ini tidak bisa diputar di Windows." },
         { "errorNotSubsonic", "Tidak ada server musik yang kompatibel dengan Subsonic di alamat ini." },

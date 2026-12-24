@@ -702,6 +702,20 @@ internal sealed partial class PlayerWindow
         lyricsMessage.Visibility = Visibility.Visible;
     }
 
+    private bool LyricsMatchCurrentTrack()
+    {
+        if (currentTrack == null || lyricsTrack == null) return false;
+        if (Object.ReferenceEquals(currentTrack, lyricsTrack)) return true;
+        try
+        {
+            return String.Equals(LyricsFinder.KeyOf(currentTrack), LyricsFinder.KeyOf(lyricsTrack), StringComparison.Ordinal);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     private void ShowLyrics(Lyrics found)
     {
         lyrics = found;
@@ -720,13 +734,23 @@ internal sealed partial class PlayerWindow
             if (found.Synced)
             {
                 text.Cursor = Cursors.Hand;
-                text.MouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs args)
+                text.PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs args)
                 {
+                    if (args.ChangedButton != MouseButton.Left) return;
                     LyricLine clicked = (LyricLine)((TextBlock)sender).Tag;
-                    if (engine.IsActive && currentTrack == lyricsTrack)
+                    if (engine.IsActive && LyricsMatchCurrentTrack())
                     {
-                        engine.Seek(TimeSpan.FromSeconds(Math.Max(0, clicked.Time - lyricsOffset)));
+                        double target = Math.Max(0, clicked.Time - lyricsOffset);
+                        engine.Seek(TimeSpan.FromSeconds(target));
+                        // Reflect the pending seek immediately. The audio source accepts the
+                        // request on its next read, while the normal progress timer runs later.
+                        if (seekSlider != null)
+                        {
+                            seekSlider.Value = Math.Min(target, seekSlider.Maximum);
+                            elapsedText.Text = FormatTime(target);
+                        }
                         lyricsUserScroll = DateTime.MinValue;
+                        args.Handled = true;
                     }
                 };
             }
@@ -742,7 +766,7 @@ internal sealed partial class PlayerWindow
     {
         if (!IsLyricsOpen) return;
         if (lyricsBackdrop.Source != coverImage.Source) lyricsBackdrop.Source = coverImage.Visibility == Visibility.Visible ? coverImage.Source : null;
-        if (lyrics == null || !lyrics.Synced || currentTrack != lyricsTrack) return;
+        if (lyrics == null || !lyrics.Synced || !LyricsMatchCurrentTrack()) return;
         // A little ahead, so a line lights up as it starts to be sung rather than just after.
         double position = engine.Position.TotalSeconds + lyricsOffset + 0.15;
         int index = lyrics.LineAt(position);
