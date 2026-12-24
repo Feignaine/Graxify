@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gabung ke Jam · Graxify</title>
-<meta name="description" content="Kamu diundang dengerin musik bareng di Graxify. Buka Graxify, pilih Jam, lalu masukkan kodenya.">
+<title>Join a Jam · Graxify</title>
+<meta name="description" content="You've been invited to listen together on Graxify. Open Graxify, choose Jam, and enter the code." data-en-content="You've been invited to listen together on Graxify. Open Graxify, choose Jam, and enter the code." data-id-content="Kamu diundang mendengarkan musik bersama di Graxify. Buka Graxify, pilih Jam, lalu masukkan kodenya.">
 <meta name="theme-color" content="#0e0c16">
-<meta property="og:title" content="Graxify Jam · dengerin bareng">
-<meta property="og:description" content="Satu lagu, detik yang sama. Buka Graxify, pilih Jam, lalu masukkan kodenya.">
+<meta property="og:title" content="Graxify Jam · Listen together" data-en-content="Graxify Jam · Listen together" data-id-content="Graxify Jam · Dengarkan bersama">
+<meta property="og:description" content="One song, in sync. Open Graxify, choose Jam, and enter the code." data-en-content="One song, in sync. Open Graxify, choose Jam, and enter the code." data-id-content="Satu lagu, serempak. Buka Graxify, pilih Jam, lalu masukkan kodenya.">
 <meta property="og:image" content="https://graxify.my.id/og.png">
 <meta property="og:site_name" content="Graxify">
 <meta name="twitter:card" content="summary_large_image">
@@ -29,6 +29,9 @@
   nav { position:relative; width:100%; max-width:720px; padding:18px 24px; }
   .brand { display:inline-flex; align-items:center; gap:10px; text-decoration:none; color:var(--text); font-weight:700; font-size:20px; }
   .brand img { width:32px; height:32px; }
+  .lang-switch { position:absolute; top:20px; right:24px; display:flex; gap:4px; padding:3px; border:1px solid var(--glass-line); border-radius:10px; }
+  .lang-switch button { padding:4px 7px; border-radius:7px; background:transparent; color:var(--muted); font-size:12px; }
+  .lang-switch button[aria-pressed="true"] { background:var(--glass-line); color:var(--text); }
   main { position:relative; width:100%; max-width:720px; padding:10px 24px 40px; }
   .card { background:var(--glass); border:1px solid var(--glass-line); border-radius:18px; padding:30px; }
   .kicker { display:inline-block; font-size:12px; letter-spacing:2px; text-transform:uppercase; color:var(--lime); font-weight:600; }
@@ -62,65 +65,127 @@
 </style>
 </head>
 <body>
-<nav><a class="brand" href="../"><img src="../icon.png" alt="">Graxify</a></nav>
+<nav><a class="brand" href="../"><img src="../icon.png" alt="">Graxify</a>
+  <div class="lang-switch" role="group" aria-label="Language" data-en-aria="Language" data-id-aria="Bahasa">
+    <button type="button" data-language="en" aria-label="English">EN</button>
+    <button type="button" data-language="id" aria-label="Bahasa Indonesia">ID</button>
+  </div>
+</nav>
 <main>
   <div class="card">
-    <span class="kicker">Jam · dengar bareng</span>
-    <h1 id="title">Kamu diundang ke Jam!</h1>
-    <p class="lead" id="lead">Dengerin musik bareng teman di detik yang sama. Semua bisa menambah lagu ke satu antrean.</p>
+    <span class="kicker" data-en="Jam · Listen together" data-id="Jam · Dengarkan bersama">Jam · Listen together</span>
+    <h1 id="title">You're invited to a Jam!</h1>
+    <p class="lead" id="lead" data-en="Listen with friends in sync. Everyone can add songs to the shared queue." data-id="Dengarkan musik bersama teman secara serempak. Semua orang bisa menambahkan lagu ke antrean bersama.">Listen with friends in sync. Everyone can add songs to the shared queue.</p>
     <div class="code-box">
       <div>
-        <div class="code-label">KODE JAM</div>
+        <div class="code-label" data-en="JAM CODE" data-id="KODE JAM">JAM CODE</div>
         <div class="code" id="code">——————</div>
       </div>
-      <button id="copy" type="button">Salin kode</button>
+      <button id="copy" type="button" data-en="Copy code" data-id="Salin kode">Copy code</button>
     </div>
     <div class="now" id="now">
       <img id="cover" alt="">
       <div>
-        <div class="a"><span class="eq"><i></i><i></i><i></i></span>Sedang diputar</div>
+        <div class="a"><span class="eq"><i></i><i></i><i></i></span><span data-en="Now playing" data-id="Sedang diputar">Now playing</span></div>
         <div class="t" id="song"></div>
         <div class="a" id="artist"></div>
       </div>
     </div>
     <div class="status" id="status"></div>
     <ol>
-      <li>Buka <b>Graxify</b> (belum punya? download di bawah).</li>
-      <li>Pilih <b>Jam</b>: di Windows dan Linux ada di menu kiri, di Android di tab paling kanan.</li>
-      <li>Isi namamu, tempel <b>kode</b> atau link ini di kolom gabung, lalu tekan <b>Gabung</b>.</li>
+      <li><span data-en="Open" data-id="Buka">Open</span> <b>Graxify</b> (<span data-en="don't have it yet? Download it below." data-id="Belum punya? Unduh di bawah.">don't have it yet? Download it below.</span>)</li>
+      <li><span data-en="Choose" data-id="Pilih">Choose</span> <b>Jam</b>: <span data-en="find it in the left menu on Windows and Linux, or the rightmost tab on Android." data-id="ada di menu kiri Windows dan Linux, atau tab paling kanan di Android.">find it in the left menu on Windows and Linux, or the rightmost tab on Android.</span></li>
+      <li><span data-en="Enter your name, paste this" data-id="Masukkan namamu, tempel">Enter your name, paste this</span> <b data-en="code" data-id="kode">code</b> <span data-en="or link into the join field, then tap" data-id="atau tautan ini di kolom gabung, lalu tekan">or link into the join field, then tap</span> <b data-en="Join" data-id="Gabung">Join</b>.</li>
     </ol>
     <div class="downloads">
-      <a class="dl" href="../#download"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-1px;margin-right:4px"><path fill="#7fc8ff" d="M0 2.2 6.5 1.3v6.3H0zM7.3 1.2 16 0v7.6H7.3zM0 8.4h6.5v6.3L0 13.8zM7.3 8.4H16V16l-8.7-1.2z"/></svg>Windows<small>installer atau portable</small></a>
+      <a class="dl" href="../#download"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" style="vertical-align:-1px;margin-right:4px"><path fill="#7fc8ff" d="M0 2.2 6.5 1.3v6.3H0zM7.3 1.2 16 0v7.6H7.3zM0 8.4h6.5v6.3L0 13.8zM7.3 8.4H16V16l-8.7-1.2z"/></svg>Windows<small data-en="installer or portable" data-id="installer atau portable">installer or portable</small></a>
       <a class="dl" href="../#download">🤖 Android<small>APK</small></a>
       <a class="dl" href="../#download">🐧 Linux<small>.deb · .rpm · .tar.gz</small></a>
     </div>
   </div>
 </main>
-<footer>Lagu diputar dari YouTube Music di perangkat masing-masing · <a href="../">graxify.my.id</a></footer>
+<footer><span data-en="Each device streams its own audio from YouTube Music" data-id="Setiap perangkat memutar audionya sendiri dari YouTube Music">Each device streams its own audio from YouTube Music</span> · <a href="../">graxify.my.id</a></footer>
 <script>
   const SERVER = "https://graxify-jam.siegcles.workers.dev";
   const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const raw = (new URLSearchParams(location.search).get("c") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const code = raw.length === 6 && [...raw].every(c => ALPHABET.includes(c)) ? raw : null;
   const $ = id => document.getElementById(id);
-  const status = (text, bad) => { $("status").textContent = text; $("status").className = "status" + (bad ? " bad" : ""); };
+  const messages = {
+    en: {
+      title: "You're invited to a Jam!",
+      invalidTitle: "Incomplete Jam link",
+      invalidLead: "This link doesn't include a code. Ask your friend for the link or the 6-character code.",
+      joinTitle: "Join Jam",
+      invite: host => host + " invited you to a Jam!",
+      oneMember: "1 person is in this Jam.",
+      manyMembers: count => count + " people are in this Jam.",
+      ended: "This Jam has ended or the code is incorrect. Ask your friend for a new code.",
+      unavailable: "Couldn't load Jam details, but you can still use the code in Graxify.",
+      copy: "Copy code",
+      copied: "Copied ✓",
+      copyFailed: "Copy failed"
+    },
+    id: {
+      title: "Kamu diundang ke Jam!",
+      invalidTitle: "Link Jam tidak lengkap",
+      invalidLead: "Kode tidak ada di tautan ini. Minta tautan atau kode 6 karakter dari temanmu.",
+      joinTitle: "Gabung ke Jam",
+      invite: host => host + " mengundangmu ke Jam!",
+      oneMember: "1 orang sedang di Jam ini.",
+      manyMembers: count => count + " orang sedang di Jam ini.",
+      ended: "Jam ini sudah berakhir atau kodenya salah. Minta kode baru dari temanmu.",
+      unavailable: "Info Jam tidak bisa dimuat, tetapi kodenya tetap bisa digunakan di Graxify.",
+      copy: "Salin kode",
+      copied: "Tersalin ✓",
+      copyFailed: "Gagal menyalin"
+    }
+  };
+  let jamHost = "";
+  let memberCount = null;
+  let jamError = null;
+  let copyState = "";
+
+  function updateDynamicText() {
+    const language = document.documentElement.lang === "id" ? "id" : "en";
+    const text = messages[language];
+    if (!code) {
+      document.title = text.invalidTitle + " · Graxify";
+      $("title").textContent = text.invalidTitle;
+      $("lead").textContent = text.invalidLead;
+      return;
+    }
+    document.title = text.joinTitle + " " + code + " · Graxify";
+    $("title").textContent = jamHost ? text.invite(jamHost) : text.title;
+    $("copy").textContent = text[copyState || "copy"];
+    if (memberCount !== null) {
+      const statusText = memberCount === 1 ? text.oneMember : text.manyMembers(memberCount);
+      $("status").textContent = statusText;
+      $("status").className = "status";
+    } else if (jamError !== null) {
+      $("status").textContent = jamError === 404 ? text.ended : text.unavailable;
+      $("status").className = "status bad";
+    }
+  }
 
   if (!code) {
-    $("title").textContent = "Link Jam tidak lengkap";
-    $("lead").textContent = "Kodenya tidak ada di link ini. Minta link atau kode 6 huruf ke temanmu.";
     $("copy").style.display = "none";
   } else {
     $("code").textContent = code;
-    document.title = "Gabung ke Jam " + code + " · Graxify";
     $("copy").onclick = async () => {
-      try { await navigator.clipboard.writeText(code); $("copy").textContent = "Tersalin ✓"; }
-      catch (e) { $("copy").textContent = code; }
-      setTimeout(() => { $("copy").textContent = "Salin kode"; }, 2000);
+      try {
+        await navigator.clipboard.writeText(code);
+        copyState = "copied";
+      } catch (e) {
+        copyState = "copyFailed";
+      }
+      updateDynamicText();
+      setTimeout(() => { copyState = ""; updateDynamicText(); }, 2000);
     };
     fetch(SERVER + "/jam/" + code).then(r => r.ok ? r.json() : Promise.reject(r.status)).then(info => {
-      const host = info.host || "Temanmu";
-      $("title").textContent = host + " mengajakmu ke Jam!";
-      status(info.members === 1 ? "1 orang sedang di Jam ini." : info.members + " orang sedang di Jam ini.");
+      jamHost = info.host || "";
+      memberCount = info.members;
+      updateDynamicText();
       const song = info.nowPlaying;
       if (song && song.title) {
         $("song").textContent = song.title;
@@ -129,10 +194,13 @@
         $("now").style.display = "flex";
       }
     }).catch(problem => {
-      if (problem === 404) status("Jam ini sudah berakhir atau kodenya salah. Minta kode baru ke temanmu.", true);
-      else status("Info Jam belum bisa dimuat, tapi kodenya tetap bisa dipakai di Graxify.");
+      jamError = problem;
+      updateDynamicText();
     });
   }
+  window.addEventListener("graxify-language-change", updateDynamicText);
+  updateDynamicText();
 </script>
+<script src="../language.js"></script>
 </body>
 </html>

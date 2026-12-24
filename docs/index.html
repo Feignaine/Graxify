@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Graxify — Tune in, zone out.</title>
-<meta name="description" content="Pemutar musik gratis dan open source: streaming tanpa iklan, FLAC dan Hi-Res untuk DAC dan IEM, lirik sinkron, Jam bareng teman, dan sinkron antar perangkat.">
+<meta name="description" content="A free, open-source music player for ad-free streaming, FLAC and Hi-Res audio, synced lyrics, listening parties, and cross-device sync." data-en-content="A free, open-source music player for ad-free streaming, FLAC and Hi-Res audio, synced lyrics, listening parties, and cross-device sync." data-id-content="Pemutar musik gratis dan open source: streaming tanpa iklan, FLAC dan Hi-Res untuk DAC dan IEM, lirik sinkron, Jam bareng teman, dan sinkron antar perangkat.">
 <meta name="theme-color" content="#0e0c16">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Graxify">
-<meta property="og:description" content="Tune in, zone out. A free, clean music player for Windows, Android &amp; Linux.">
+<meta property="og:description" content="Tune in, zone out. A free, clean music player for Windows, Android &amp; Linux." data-en-content="Tune in, zone out. A free, clean music player for Windows, Android &amp; Linux." data-id-content="Tune in, zone out. Pemutar musik gratis yang ringan dan bersih untuk Windows, Android, dan Linux.">
 <meta name="twitter:title" content="Graxify">
-<meta name="twitter:description" content="Tune in, zone out. A free, clean music player for Windows, Android &amp; Linux.">
+<meta name="twitter:description" content="Tune in, zone out. A free, clean music player for Windows, Android &amp; Linux." data-en-content="Tune in, zone out. A free, clean music player for Windows, Android &amp; Linux." data-id-content="Tune in, zone out. Pemutar musik gratis yang ringan dan bersih untuk Windows, Android, dan Linux.">
 <meta name="twitter:image" content="https://graxify.my.id/og.png">
 <meta property="og:image" content="https://graxify.my.id/og.png">
 <meta property="og:image:width" content="1200">
@@ -44,6 +44,9 @@
   .brand img { width:32px; height:32px; }
   .links { display:flex; gap:26px; font-size:14px; color:var(--muted); }
   .links a:hover { color:var(--text); }
+  .lang-switch { display:flex; gap:4px; padding:3px; border:1px solid var(--line2); border-radius:10px; }
+  .lang-switch button { border:0; border-radius:7px; padding:4px 7px; background:transparent; color:var(--muted); font:inherit; font-size:12px; cursor:pointer; }
+  .lang-switch button[aria-pressed="true"] { background:var(--line2); color:var(--text); }
 
   .hero { text-align:center; padding:64px 0 64px; }
   .hero .logo { display:block; margin:0 auto 30px; width:112px; height:112px; border-radius:26px; filter:drop-shadow(0 16px 44px rgba(154,140,216,.32)); }
@@ -101,9 +104,13 @@
   <nav>
     <a class="brand" href="#"><img src="icon.png" alt="">Graxify</a>
     <div class="links">
-      <a href="#fitur">Fitur</a>
-      <a href="#download">Download</a>
+      <a href="#features" data-en="Features" data-id="Fitur">Features</a>
+      <a href="#download" data-en="Download" data-id="Unduh">Download</a>
       <a class="gh" href="https://github.com/Feignaine/Graxify">GitHub ↗</a>
+    </div>
+    <div class="lang-switch" role="group" aria-label="Language" data-en-aria="Language" data-id-aria="Bahasa">
+      <button type="button" data-language="en" aria-label="English">EN</button>
+      <button type="button" data-language="id" aria-label="Bahasa Indonesia">ID</button>
     </div>
   </nav>
 
@@ -111,35 +118,35 @@
     <img class="logo" src="icon.png" alt="Logo Graxify">
     <h1><span>Graxify</span></h1>
     <p class="tagline">Tune in, zone out.</p>
-    <p class="lead">Pemutar musik gratis yang ringan dan bersih: streaming tanpa iklan, FLAC dan Hi-Res untuk DAC dan IEM, lirik sinkron, dan Jam bareng teman.</p>
+    <p class="lead" data-en="A lightweight, clean music player: ad-free streaming, FLAC and Hi-Res audio for your DAC and IEMs, synced lyrics, and listening parties with friends." data-id="Pemutar musik yang ringan dan bersih: streaming tanpa iklan, audio FLAC dan Hi-Res untuk DAC dan IEM, lirik sinkron, serta Jam bareng teman.">A lightweight, clean music player: ad-free streaming, FLAC and Hi-Res audio for your DAC and IEMs, synced lyrics, and listening parties with friends.</p>
     <div class="cta">
-      <a class="btn btn-main" id="hero-download" href="#download">Download Graxify</a>
-      <a class="btn btn-ghost" href="player/">Streaming + Download</a>
-      <a class="btn btn-ghost" href="#fitur">Lihat fitur</a>
+      <a class="btn btn-main" id="hero-download" href="#download" data-en="Download Graxify" data-id="Unduh Graxify">Download Graxify</a>
+      <a class="btn btn-ghost" href="player/" data-en="Stream + Download" data-id="Streaming + Download">Stream + Download</a>
+      <a class="btn btn-ghost" href="#features" data-en="Explore features" data-id="Lihat fitur">Explore features</a>
     </div>
-    <div class="meta" id="meta">Windows · Android · Linux · gratis &amp; open source</div>
+    <div class="meta" id="meta" data-en="Windows · Android · Linux · free &amp; open source" data-id="Windows · Android · Linux · gratis &amp; open source">Windows · Android · Linux · free &amp; open source</div>
   </header>
 </div>
 
-<section id="fitur">
+<section id="features">
   <div class="wrap">
     <div class="head reveal">
-      <h2>Semua yang kamu butuhkan</h2>
-      <p>Ringan, cepat, dan tanpa iklan.</p>
+      <h2 data-en="Everything you need" data-id="Semua yang kamu butuhkan">Everything you need</h2>
+      <p data-en="Lightweight, fast, and ad-free." data-id="Ringan, cepat, dan tanpa iklan.">Lightweight, fast, and ad-free.</p>
     </div>
     <div class="grid">
-      <div class="card reveal"><div class="ico">⌂</div><h3>Beranda untukmu</h3><p>Radio dan mix dari artis favoritmu, Smart listening yang mengikuti lagu terakhir diputar, dan pilihan mood.</p></div>
-      <div class="card reveal"><div class="ico">◐</div><h3>Hi-Res &amp; offline</h3><p>FLAC, MP3, AAC dan lainnya, dengan badge Hi-Res dan Lossless. Gapless, ReplayGain, equalizer 10 band, dan WASAPI exclusive di Windows.</p></div>
-      <div class="card reveal"><div class="ico">✧</div><h3>Recap &amp; Story</h3><p>Bagikan Recap sebagai gambar Story 9:16. Di Android, gabungkan lagu dengan video background, lalu bagikan videonya ke Story Instagram.</p></div>
-      <div class="card reveal"><div class="ico">▶</div><h3>Satu pencarian</h3><p>Ketik judul lagu dan langsung putar online. Atur kualitas streaming YouTube di Windows dan Android; di Android, ketuk nama artis untuk membuka halaman artisnya. Ditambah lagu gratis dari Audius dan Jamendo, serta lagu di perangkatmu sendiri.</p></div>
-      <div class="card reveal"><div class="ico">◎</div><h3>Jam bareng teman</h3><p>Dengerin lagu yang sama di detik yang sama. Bagikan kode, link, atau tombol Join di Discord.</p></div>
-      <div class="card reveal"><div class="ico">⇄</div><h3>Sinkron antar perangkat</h3><p>Playlist dan favorit ikut ke semua perangkatmu, dan kembali setelah pasang ulang.</p></div>
-      <div class="card reveal"><div class="ico">♪</div><h3>Lirik sinkron</h3><p>Lirik bergulir mengikuti lagu. Klik satu baris untuk lompat ke sana.</p></div>
-      <div class="card reveal"><div class="ico">✦</div><h3>Autoplay pintar</h3><p>Antrean hampir habis? Lagu yang mirip ditambahkan sendiri.</p></div>
-      <div class="card reveal"><div class="ico">⇪</div><h3>Impor playlist</h3><p>Tempel link playlist Spotify, YouTube, atau Apple Music.</p></div>
-      <div class="card reveal"><div class="ico">♡</div><h3>Teman, profil &amp; Blend</h3><p>Masuk dengan kode dari email. Lihat lagu yang sedang didengar mutual, artis teratas mereka, dan Blend selera.</p></div>
-      <div class="card reveal"><div class="ico">☰</div><h3>Playlist bareng</h3><p>Ajak mutual ke playlist kolaborasi: semua bisa menambah lagu, dan berubah di semua perangkat.</p></div>
-      <div class="card reveal"><div class="ico">⤓</div><h3>Offline &amp; timer tidur</h3><p>Simpan lagu untuk tanpa internet, dan biarkan musik berhenti pelan-pelan saat kamu tidur.</p></div>
+      <div class="card reveal"><div class="ico">⌂</div><h3 data-en="Made for you" data-id="Beranda untukmu">Made for you</h3><p data-en="Artist radio and mixes, Smart Listening based on what you last played, and mood picks." data-id="Radio dan mix dari artis favorit, Smart Listening yang mengikuti lagu terakhir diputar, serta pilihan suasana.">Artist radio and mixes, Smart Listening based on what you last played, and mood picks.</p></div>
+      <div class="card reveal"><div class="ico">◐</div><h3 data-en="Hi-Res &amp; offline" data-id="Hi-Res &amp; offline">Hi-Res &amp; offline</h3><p data-en="FLAC, MP3, AAC, and more, with Hi-Res and Lossless badges. Gapless playback, ReplayGain, a 10-band equalizer, and WASAPI exclusive mode on Windows." data-id="FLAC, MP3, AAC, dan lainnya dengan label Hi-Res dan Lossless. Gapless, ReplayGain, equalizer 10 band, dan mode WASAPI eksklusif di Windows.">FLAC, MP3, AAC, and more, with Hi-Res and Lossless badges. Gapless playback, ReplayGain, a 10-band equalizer, and WASAPI exclusive mode on Windows.</p></div>
+      <div class="card reveal"><div class="ico">✧</div><h3 data-en="Recap &amp; Stories" data-id="Recap &amp; Story">Recap &amp; Stories</h3><p data-en="Share your Recap as a 9:16 Story image. On Android, add a background video and share it to Instagram Stories." data-id="Bagikan Recap sebagai gambar Story 9:16. Di Android, tambahkan video latar dan bagikan ke Instagram Story.">Share your Recap as a 9:16 Story image. On Android, add a background video and share it to Instagram Stories.</p></div>
+      <div class="card reveal"><div class="ico">▶</div><h3 data-en="One search" data-id="Satu pencarian">One search</h3><p data-en="Search for a song and play it instantly. Choose YouTube streaming quality on Windows and Android; on Android, tap an artist to open their artist page. Audius and Jamendo tracks are here too, alongside music on your device." data-id="Cari dan putar lagu langsung. Atur kualitas streaming YouTube di Windows dan Android; di Android, ketuk nama artis untuk membuka halamannya. Ada juga lagu dari Audius dan Jamendo, serta musik di perangkatmu.">Search for a song and play it instantly. Choose YouTube streaming quality on Windows and Android; on Android, tap an artist to open their artist page. Audius and Jamendo tracks are here too, alongside music on your device.</p></div>
+      <div class="card reveal"><div class="ico">◎</div><h3 data-en="Listen together" data-id="Jam bareng teman">Listen together</h3><p data-en="Hear the same song at the same time. Invite friends with a code, a link, or the Join button in Discord." data-id="Dengarkan lagu yang sama pada waktu yang sama. Undang teman dengan kode, tautan, atau tombol Join di Discord.">Hear the same song at the same time. Invite friends with a code, a link, or the Join button in Discord.</p></div>
+      <div class="card reveal"><div class="ico">⇄</div><h3 data-en="Sync across devices" data-id="Sinkron antar perangkat">Sync across devices</h3><p data-en="Your playlists and favorites follow you to every device, and come back after you reinstall." data-id="Playlist dan favorit tersedia di semua perangkat, dan pulih setelah kamu memasang ulang aplikasi.">Your playlists and favorites follow you to every device, and come back after you reinstall.</p></div>
+      <div class="card reveal"><div class="ico">♪</div><h3 data-en="Synced lyrics" data-id="Lirik sinkron">Synced lyrics</h3><p data-en="Lyrics follow the song. Click a line to jump to that moment." data-id="Lirik berjalan mengikuti lagu. Klik satu baris untuk langsung menuju waktunya.">Lyrics follow the song. Click a line to jump to that moment.</p></div>
+      <div class="card reveal"><div class="ico">✦</div><h3 data-en="Smart autoplay" data-id="Autoplay pintar">Smart autoplay</h3><p data-en="Running out of songs? Similar tracks are added automatically." data-id="Antrean hampir habis? Lagu serupa ditambahkan secara otomatis.">Running out of songs? Similar tracks are added automatically.</p></div>
+      <div class="card reveal"><div class="ico">⇪</div><h3 data-en="Import playlists" data-id="Impor playlist">Import playlists</h3><p data-en="Paste a Spotify, YouTube, or Apple Music playlist link." data-id="Tempel tautan playlist Spotify, YouTube, atau Apple Music.">Paste a Spotify, YouTube, or Apple Music playlist link.</p></div>
+      <div class="card reveal"><div class="ico">♡</div><h3 data-en="Friends, profiles &amp; Blend" data-id="Teman, profil &amp; Blend">Friends, profiles &amp; Blend</h3><p data-en="Sign in with a code sent to your email. See what your friends are listening to, their top artists, and your shared taste Blend." data-id="Masuk dengan kode dari email. Lihat lagu yang sedang didengar teman, artis teratas mereka, dan Blend selera kalian.">Sign in with a code sent to your email. See what your friends are listening to, their top artists, and your shared taste Blend.</p></div>
+      <div class="card reveal"><div class="ico">☰</div><h3 data-en="Collaborative playlists" data-id="Playlist kolaboratif">Collaborative playlists</h3><p data-en="Invite friends to a shared playlist. Everyone can add songs, and changes sync across devices." data-id="Ajak teman ke playlist bersama. Semua orang bisa menambahkan lagu, dan perubahan tersinkron di semua perangkat.">Invite friends to a shared playlist. Everyone can add songs, and changes sync across devices.</p></div>
+      <div class="card reveal"><div class="ico">⤓</div><h3 data-en="Offline listening &amp; sleep timer" data-id="Dengarkan offline &amp; timer tidur">Offline listening &amp; sleep timer</h3><p data-en="Save songs for offline listening, and let the music fade out as you fall asleep." data-id="Simpan lagu untuk didengarkan offline, dan biarkan musik meredup saat kamu tertidur.">Save songs for offline listening, and let the music fade out as you fall asleep.</p></div>
     </div>
   </div>
 </section>
@@ -147,55 +154,67 @@
 <section id="download">
   <div class="wrap">
     <div class="head reveal">
-      <h2>Download</h2>
-      <p id="dl-version">Pilih perangkatmu. Semuanya gratis.</p>
+      <h2 data-en="Download" data-id="Unduh">Download</h2>
+      <p id="dl-version" data-en="Choose your device. It's free." data-id="Pilih perangkatmu. Gratis.">Choose your device. It's free.</p>
     </div>
     <div class="grid">
       <div class="card dl reveal" data-os="windows">
-        <span class="yours">Perangkatmu</span>
+        <span class="yours" data-en="Your device" data-id="Perangkatmu">Your device</span>
         <span class="os"><svg width="26" height="26" viewBox="0 0 88 88" aria-hidden="true"><path fill="currentColor" d="M0 12.4l35.7-4.9v34.5H0zm40-5.5L87.5 0v41.5H40zM0 45.7h35.7v34.6L0 75.4zm40 .4h47.5V88L40 81.4z"/></svg></span>
-        <h3>Windows</h3><p>Windows 10 / 11 · tanpa hak administrator</p>
+        <h3>Windows</h3><p data-en="Windows 10 / 11 · no administrator rights needed" data-id="Windows 10 / 11 · tidak perlu hak administrator">Windows 10 / 11 · no administrator rights needed</p>
         <a class="btn btn-main" data-file="-Setup.exe" href="https://github.com/Feignaine/Graxify/releases/latest">Download installer</a>
-        <a class="btn btn-ghost" data-file="-portable.zip" href="https://github.com/Feignaine/Graxify/releases/latest">Versi portable <small>.zip</small></a>
+        <a class="btn btn-ghost" data-file="-portable.zip" href="https://github.com/Feignaine/Graxify/releases/latest"><span data-en="Portable version" data-id="Versi portable">Portable version</span> <small>.zip</small></a>
       </div>
       <div class="card dl reveal" data-os="android">
-        <span class="yours">Perangkatmu</span>
-        <span class="os">▣</span><h3>Android</h3><p>Android 8.0 atau lebih baru</p>
+        <span class="yours" data-en="Your device" data-id="Perangkatmu">Your device</span>
+        <span class="os">▣</span><h3>Android</h3><p data-en="Android 8.0 or later" data-id="Android 8.0 atau lebih baru">Android 8.0 or later</p>
         <a class="btn btn-main" data-file="-android.apk" href="https://github.com/Feignaine/Graxify/releases/latest">Download APK</a>
       </div>
       <div class="card dl reveal" data-os="linux">
-        <span class="yours">Perangkatmu</span>
-        <span class="os">❖</span><h3>Linux</h3><p>Debian/Ubuntu, Fedora, atau distro lain</p>
+        <span class="yours" data-en="Your device" data-id="Perangkatmu">Your device</span>
+        <span class="os">❖</span><h3>Linux</h3><p data-en="Debian/Ubuntu, Fedora, or other distributions" data-id="Debian/Ubuntu, Fedora, atau distro lainnya">Debian/Ubuntu, Fedora, or other distributions</p>
         <a class="btn btn-main" data-file="-linux.deb" href="https://github.com/Feignaine/Graxify/releases/latest">Download .deb</a>
         <a class="btn btn-ghost" data-file="-linux.rpm" href="https://github.com/Feignaine/Graxify/releases/latest">.rpm <small>Fedora</small></a>
-        <a class="btn btn-ghost" data-file="-linux.tar.gz" href="https://github.com/Feignaine/Graxify/releases/latest">.tar.gz <small>distro lain</small></a>
+        <a class="btn btn-ghost" data-file="-linux.tar.gz" href="https://github.com/Feignaine/Graxify/releases/latest">.tar.gz <small data-en="other distros" data-id="distro lain">other distros</small></a>
       </div>
     </div>
     <div class="tips">
-      <div class="tip reveal"><b>"Windows protected your PC"?</b> Graxify belum punya tanda tangan kode berbayar. Klik <b>More info → Run anyway</b>. File bisa dicocokkan dengan <code>SHA256SUMS.txt</code> di halaman rilis.</div>
-      <div class="tip reveal"><b>Android:</b> izinkan "Instal aplikasi tidak dikenal" untuk browser atau pengelola file yang kamu pakai. Versi baru bisa dipasang menimpa versi lama; datamu tetap ada.</div>
+      <div class="tip reveal"><b data-en="Seeing &quot;Windows protected your PC&quot;?" data-id="Muncul pesan &quot;Windows protected your PC&quot;?">Seeing "Windows protected your PC"?</b> <span data-en="Graxify does not yet have a paid code-signing certificate. Click" data-id="Graxify belum memiliki sertifikat code-signing berbayar. Klik">Graxify does not yet have a paid code-signing certificate. Click</span> <b>More info → Run anyway</b>. <span data-en="Verify the download against" data-id="Cocokkan file unduhan dengan">Verify the download against</span> <code>SHA256SUMS.txt</code> <span data-en="on the releases page." data-id="di halaman rilis.">on the releases page.</span></div>
+      <div class="tip reveal"><b>Android:</b> <span data-en="Allow &quot;Install unknown apps&quot; for the browser or file manager you use. You can install a new version over the old one; your data will remain." data-id="Izinkan &quot;Instal aplikasi tidak dikenal&quot; untuk browser atau pengelola file yang kamu gunakan. Versi baru bisa dipasang menimpa versi lama; datamu tetap ada.">Allow "Install unknown apps" for the browser or file manager you use. You can install a new version over the old one; your data will remain.</span></div>
     </div>
   </div>
 </section>
 
 <footer>
   <div class="wrap">
-    Graxify dibuat oleh Grax · <a href="https://github.com/Feignaine/Graxify">kode sumber</a> · <a href="https://github.com/Feignaine/Graxify/releases">semua versi</a><br>
+    <span data-en="Made by Grax" data-id="Dibuat oleh Grax">Made by Grax</span> · <a href="https://github.com/Feignaine/Graxify" data-en="Source code" data-id="Kode sumber">Source code</a> · <a href="https://github.com/Feignaine/Graxify/releases" data-en="All releases" data-id="Semua rilis">All releases</a><br>
     Windows &amp; Linux: MIT · Android: GPL-3.0
   </div>
 </footer>
 
 <script>
 (function () {
+  var releaseVersion = "";
+  var releasePublishedAt = "";
+
+  function updateReleaseLabels() {
+    var isIndonesian = document.documentElement.lang === "id";
+    if (!releaseVersion) return;
+    var date = releasePublishedAt ? new Date(releasePublishedAt).toLocaleDateString(isIndonesian ? "id-ID" : "en-US", { day: "numeric", month: "long", year: "numeric" }) : "";
+    document.getElementById("meta").textContent = (isIndonesian ? "Versi " : "Version ") + releaseVersion + (date ? " · " + date : "") + " · Windows · Android · Linux";
+    document.getElementById("dl-version").textContent = isIndonesian
+      ? "Versi terbaru " + releaseVersion + ". Pilih perangkatmu—gratis."
+      : "Latest version " + releaseVersion + ". Choose your device—it's free.";
+  }
+
   // ── Newest release: version, date and direct file links ──
   fetch("https://api.github.com/repos/Feignaine/Graxify/releases/latest")
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (release) {
       if (!release) return;
-      var version = (release.tag_name || "").replace(/^v/, "");
-      var date = release.published_at ? new Date(release.published_at).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" }) : "";
-      document.getElementById("meta").textContent = "Versi " + version + (date ? " · " + date : "") + " · Windows · Android · Linux";
-      document.getElementById("dl-version").textContent = "Versi terbaru " + version + ". Pilih perangkatmu, semuanya gratis.";
+      releaseVersion = (release.tag_name || "").replace(/^v/, "");
+      releasePublishedAt = release.published_at || "";
+      updateReleaseLabels();
       document.querySelectorAll("[data-file]").forEach(function (link) {
         var asset = (release.assets || []).filter(function (a) { return a.name.slice(-link.dataset.file.length) === link.dataset.file; })[0];
         if (asset) link.href = asset.browser_download_url;
@@ -203,6 +222,11 @@
       pointHero();
     })
     .catch(function () {});
+
+  window.addEventListener("graxify-language-change", function () {
+    updateReleaseLabels();
+    pointHero();
+  });
 
   // ── The visitor's own device gets highlighted, and the big button downloads for it ──
   var ua = navigator.userAgent || "";
@@ -213,7 +237,7 @@
     var card = document.querySelector('.dl[data-os="' + os + '"]');
     card.classList.add("mine");
     var hero = document.getElementById("hero-download");
-    hero.textContent = "Download untuk " + names[os];
+    hero.textContent = (document.documentElement.lang === "id" ? "Unduh untuk " : "Download for ") + names[os];
     var main = card.querySelector(".btn-main");
     if (main && main.href.indexOf("/download/") > 0) hero.href = main.href;
   }
@@ -229,5 +253,6 @@
   } else reveals.forEach(function (el) { el.classList.add("in"); });
 })();
 </script>
+<script src="language.js"></script>
 </body>
 </html>
