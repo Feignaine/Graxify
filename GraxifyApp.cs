@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.12";
+    public const string Version = "1.9.13";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -151,6 +151,7 @@ internal sealed class PlayerState
     [DataMember] public string RadioCountry { get; set; }
     [DataMember] public List<YouTubeSong> YouTubeSongs { get; set; }
     [DataMember] public List<string> YouTubeRecent { get; set; }
+    [DataMember] public double? LastTrackPosition { get; set; }
     [DataMember] public bool? Autoplay { get; set; }
     [DataMember] public string OnlineSource { get; set; }
     [DataMember] public string YouTubeQuality { get; set; }
@@ -8069,6 +8070,7 @@ internal sealed partial class PlayerWindow : Window
             PlayerState state = new PlayerState
             {
                 Language = language,
+                LastTrackPosition = currentTrack == null ? 0.0 : Math.Max(0.0, engine.Position.TotalSeconds),
                 Folders = new List<string>(libraryFolders),
                 Favorites = new List<string>(favorites),
                 OutputMode = exclusiveOutput ? "exclusive" : "shared",
@@ -8368,6 +8370,7 @@ internal sealed partial class PlayerWindow : Window
             history.Add(currentTrack);
         currentTrack = track;
         savedState.LastTrackPath = track.Path;
+        savedState.LastTrackPosition = 0.0;
         saveTimer.Stop();
         saveTimer.Start();
         track.IsNowPlaying = true;
@@ -8403,8 +8406,11 @@ internal sealed partial class PlayerWindow : Window
         restoredLastTrack = true;
         currentTrack = last;
         last.IsNowPlaying = false;
-        seekSlider.Value = 0;
-        elapsedText.Text = "0:00";
+        double savedPosition = Math.Max(0.0, savedState.LastTrackPosition ?? 0.0);
+        double duration = last.DurationSeconds > 0 ? last.DurationSeconds : 0.0;
+        seekSlider.Maximum = Math.Max(1.0, duration);
+        seekSlider.Value = duration > 0 ? Math.Max(0.0, Math.Min(savedPosition, duration)) : 0.0;
+        elapsedText.Text = FormatTime(savedPosition);
         playButton.Content = "▶";
         MarkPlayingAlbum(null);
         LoadCover(last);
@@ -8532,7 +8538,23 @@ internal sealed partial class PlayerWindow : Window
         }
         if (!engine.IsActive)
         {
-            if (currentTrack != null) PlayTrack(currentTrack, playbackList.Count == 0);
+            if (currentTrack != null)
+            {
+                double savedPosition = Math.Max(0.0, savedState.LastTrackPosition ?? 0.0);
+                if (savedPosition > 1.0)
+                {
+                    if (currentTrack.IsOnline) PlayOnline(currentTrack, TimeSpan.FromSeconds(savedPosition), false, false);
+                    else
+                    {
+                        try { engine.Play(currentTrack, TimeSpan.FromSeconds(savedPosition)); }
+                        catch (Exception ex) { HandleOpenFailure(currentTrack, ex, true); }
+                        playButton.Content = "❚❚";
+                        SetStatus("playing", currentTrack.Path);
+                    }
+                    savedState.LastTrackPosition = savedPosition;
+                }
+                else PlayTrack(currentTrack, playbackList.Count == 0);
+            }
             else if (trackGrid.SelectedItem is Track) PlayTrack((Track)trackGrid.SelectedItem, true);
             else if (visibleTracks.Count > 0) PlayTrack(OrderedTracks()[0], true);
             return;

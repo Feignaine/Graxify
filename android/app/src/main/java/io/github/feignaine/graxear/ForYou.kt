@@ -326,9 +326,8 @@ fun ForYouScreen(state: AppState) {
     val log = remember(version) { state.plays.all }
     LaunchedEffect(Unit) { state.social.loadActivity() }
     val feed = state.feed
+    LaunchedEffect(Unit) { feed.activate() }
     LaunchedEffect(version) { feed.refresh() }
-    // Each new song you play brings its own Smart listening row.
-    LaunchedEffect(state.recentYouTube.firstOrNull()?.path) { feed.followLatest() }
     val friends = state.social.friendsNow
     val recent = remember(version, state.library, state.recentYouTube) { recentSongs(state, log) }
     val newUser = log.isEmpty() && state.recentYouTube.isEmpty()

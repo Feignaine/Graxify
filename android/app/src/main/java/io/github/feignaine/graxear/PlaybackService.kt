@@ -28,6 +28,8 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** The sleep timer fades the music out over this long before pausing. */
 private const val SleepFadeMs = 15_000L
@@ -99,6 +101,7 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 discordPresence?.update()
+                savePlaybackSoon()
             }
 
             override fun onAudioSessionIdChanged(audioSessionId: Int) = attachEqualizer(audioSessionId)
@@ -208,6 +211,86 @@ class PlaybackService : MediaSessionService() {
         watchCalls()
         attachEqualizer(player.audioSessionId)
         applySleep()
+        restorePlaybackState()
+    }
+
+    private val savePlaybackRunnable = Runnable { savePlaybackState() }
+
+    private fun savePlaybackSoon() {
+        handler.removeCallbacks(savePlaybackRunnable)
+        handler.postDelayed(savePlaybackRunnable, 750)
+    }
+
+    private fun savePlaybackState() {
+        if (!::player.isInitialized) return
+        val count = player.mediaItemCount
+        if (count == 0) {
+            prefs.edit()
+                .remove(Keys.PLAYBACK_QUEUE)
+                .remove(Keys.PLAYBACK_INDEX)
+                .remove(Keys.PLAYBACK_POSITION)
+                .apply()
+            return
+        }
+        val queue = JSONArray()
+        for (index in 0 until count) {
+            val item = player.getMediaItemAt(index)
+            val uri = item.localConfiguration?.uri ?: item.requestMetadata.mediaUri
+            queue.put(JSONObject()
+                .put("id", item.mediaId)
+                .put("uri", uri?.toString() ?: "")
+                .put("title", item.mediaMetadata.title?.toString() ?: "")
+                .put("artist", item.mediaMetadata.artist?.toString() ?: "")
+                .put("album", item.mediaMetadata.albumTitle?.toString() ?: "")
+                .put("duration", item.mediaMetadata.durationMs ?: 0L)
+                .put("artwork", item.mediaMetadata.artworkUri?.toString() ?: "")
+            )
+        }
+        prefs.edit()
+            .putString(Keys.PLAYBACK_QUEUE, queue.toString())
+            .putInt(Keys.PLAYBACK_INDEX, player.currentMediaItemIndex)
+            .putLong(Keys.PLAYBACK_POSITION, player.currentPosition.coerceAtLeast(0L))
+            .apply()
+    }
+
+    private fun restorePlaybackState() {
+        val saved = prefs.getString(Keys.PLAYBACK_QUEUE, null) ?: return
+        val items = try {
+            val queue = JSONArray(saved)
+            (0 until queue.length()).mapNotNull { index ->
+                val item = queue.optJSONObject(index) ?: return@mapNotNull null
+                val id = item.optString("id")
+                val uri = item.optString("uri")
+                if (id.isBlank() || uri.isBlank()) null else {
+                    val artwork = item.optString("artwork").takeIf { it.isNotBlank() }?.let(android.net.Uri::parse)
+                    val duration = item.optLong("duration").takeIf { it > 0 }
+                    val metadata = MediaMetadata.Builder()
+                        .setTitle(item.optString("title").takeIf { it.isNotBlank() })
+                        .setArtist(item.optString("artist").takeIf { it.isNotBlank() })
+                        .setAlbumTitle(item.optString("album").takeIf { it.isNotBlank() })
+                        .setArtworkUri(artwork)
+                        .setDurationMs(duration)
+                        .setIsPlayable(true)
+                        .setIsBrowsable(false)
+                        .build()
+                    val parsedUri = android.net.Uri.parse(uri)
+                    MediaItem.Builder()
+                        .setMediaId(id)
+                        .setUri(parsedUri)
+                        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(parsedUri).build())
+                        .setMediaMetadata(metadata)
+                        .build()
+                }
+            }
+        } catch (e: Exception) {
+            emptyList()
+        }
+        if (items.isEmpty()) return
+        val index = prefs.getInt(Keys.PLAYBACK_INDEX, 0).coerceIn(0, items.lastIndex)
+        val position = prefs.getLong(Keys.PLAYBACK_POSITION, 0L).coerceAtLeast(0L)
+        player.setMediaItems(items, index, position)
+        player.prepare()
+        player.pause()
     }
 
     // ── Sleep timer ──
@@ -278,6 +361,7 @@ class PlaybackService : MediaSessionService() {
 
     // Explicitly stop playback when the app is dismissed from Recents.
     override fun onTaskRemoved(rootIntent: Intent?) {
+        savePlaybackState()
         val p = session?.player
         p?.stop()
         discordPresence?.close()
@@ -285,6 +369,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        savePlaybackState()
+        handler.removeCallbacks(savePlaybackRunnable)
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         discordPresence?.close()
         discordPresence = null

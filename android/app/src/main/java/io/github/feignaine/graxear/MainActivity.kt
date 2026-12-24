@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         model.state.onScreen = false
+        model.state.persistNow()
         model.state.player.disconnect()
         super.onStop()
     }

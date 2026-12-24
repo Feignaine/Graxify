@@ -44,8 +44,12 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
     private var seedsUsed = ""
     private var similarSeed = ""
     private var similarBusy = false
+    private var activated = false
 
-    init {
+    /** Loads the cached shelves and refreshes Home-only content when Home is first opened. */
+    fun activate() {
+        if (activated) return
+        activated = true
         scope.launch {
             val saved = withContext(Dispatchers.IO) { read() }
             if (saved != null && stations.isEmpty() && mixes.isEmpty()) {
@@ -60,7 +64,7 @@ class HomeFeed(private val app: AppState, private val scope: CoroutineScope) {
 
     /** Fetches again when the shelves are old, or when what you listen to has changed a lot. */
     fun refresh(force: Boolean = false) {
-        if (loading) return
+        if (!activated || loading) return
         val seeds = seedSongs()
         val artists = topArtists()
         val key = (seeds.map { it.path } + artists).joinToString("|")

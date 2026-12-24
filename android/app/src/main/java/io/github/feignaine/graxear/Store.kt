@@ -50,6 +50,9 @@ object Keys {
     const val STREAM_QUALITY = "stream_quality"
     const val RADIO_SAVED = "radio_saved"
     const val ONLINE_ONLY = "online_only"
+    const val PLAYBACK_QUEUE = "playback_queue"
+    const val PLAYBACK_INDEX = "playback_index"
+    const val PLAYBACK_POSITION = "playback_position"
 }
 
 internal fun youtubeMaxKbps(quality: String, metered: Boolean, mobileBitRate: Int): Int = when (quality) {

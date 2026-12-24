@@ -200,6 +200,18 @@ class Player(GObject.Object):
         self._load(start)
         self.emit("queue-changed")
 
+    def restore_track(self, track, position=0.0):
+        """Loads the last track without starting playback, then restores its position."""
+        if track is None:
+            return
+        with self._lock:
+            self.items = [track]
+            self._original = None
+            self.index = 0
+        self._load(0, play=False)
+        if position > 1:
+            GLib.timeout_add(1500, lambda: self.current is track and self._seek_now(position) and False)
+
     def _load(self, index, play=True):
         if not 0 <= index < len(self.items):
             return

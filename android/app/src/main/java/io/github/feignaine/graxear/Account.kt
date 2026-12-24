@@ -518,11 +518,9 @@ class AccountSession(private val app: AppState, private val scope: CoroutineScop
     private fun applySync(reply: JSONObject, who: String) {
         val collabs = app.store.playlists.filter { it.collab }
         val applied = LibrarySync.apply(reply, app.store.playlists.filter { !it.collab }, app.store.favorites, who, ::resolve)
-        if (app.recentYouTube.isEmpty()) {
-            val recent = reply.optJSONArray("recent") ?: JSONArray()
-            app.restoreRecent((0 until recent.length()).mapNotNull { recent.optJSONObject(it) }
-                .mapNotNull { AccountApi.wanted(it, app::songByPath).found }.filter { it.online })
-        }
+        val recent = reply.optJSONArray("recent") ?: JSONArray()
+        app.restoreRecent((0 until recent.length()).mapNotNull { recent.optJSONObject(it) }
+            .mapNotNull { AccountApi.wanted(it, app::songByPath).found }.filter { it.online })
         if (applied.playlists + collabs != app.store.playlists || applied.favorites != app.store.favorites)
             app.store.replaceLibrary(applied.playlists + collabs, applied.favorites)
         snapshot = applied.snapshot

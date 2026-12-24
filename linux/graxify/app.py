@@ -119,6 +119,10 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
 
         def before_save():
             save_youtube()
+            track = self.player.current
+            if track is not None:
+                self.settings.values["last_track"] = track.path
+                self.settings.values["last_position"] = self.player.position()
             self.backup.soon()
             if not self.backup.restoring:
                 self.social.push_all()
@@ -164,6 +168,7 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
             self.started = True
             if self.settings["folders"]:
                 self.rescan()
+            GLib.timeout_add(1200, self._restore_last_track)
             selftest = os.environ.get("GRAXIFY_SELFTEST")
             # A new Graxify is offered a little after starting (not while testing).
             if not selftest and os.environ.get("GRAXIFY_NO_UPDATE_CHECK") != "1":
@@ -362,6 +367,14 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
         if self.mpris is not None:
             self.mpris.changed()
 
+    def _restore_last_track(self):
+        path = str(self.settings["last_track"] or "")
+        track = self.track_by_path(path) if path else None
+        if track is not None:
+            position = max(0.0, float(self.settings["last_position"] or 0.0))
+            self.player.restore_track(track, position)
+        return GLib.SOURCE_REMOVE
+
     def _track_changed(self, _player):
         if self.window is not None:
             self.window.update_playerbar()
@@ -370,6 +383,9 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
         self.update_discord()
         track = self.player.current
         if track is not None:
+            self.settings.values["last_track"] = track.path
+            self.settings.values["last_position"] = self.player.position()
+            self.settings.save_soon()
             self.youtube_started(track)
             if not self.jam.active:
                 self.check_autoplay()

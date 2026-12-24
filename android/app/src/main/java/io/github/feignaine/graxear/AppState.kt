@@ -59,8 +59,8 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
     val plays = PlayLog(context.filesDir, scope)
     val social by lazy { Social(this, scope) }
     val updater by lazy { Updater(this, scope) }
-    /** The online shelves on Home (made the first time Home is shown). */
-    val feed by lazy { HomeFeed(this, scope) }
+    /** Online shelves and Smart Listening recommendations. */
+    val feed = HomeFeed(this, scope)
     private val listening = Listening(this)
 
     private var allSongs: List<Song> = emptyList()
@@ -642,9 +642,9 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
 
     /** Recently played YouTube songs from the account's backup, on a phone that has none yet. */
     fun restoreRecent(songs: List<Song>) {
-        if (recentYouTube.isNotEmpty() || songs.isEmpty()) return
+        if (songs.isEmpty()) return
         keep(songs)
-        recentYouTube = songs.distinctBy { it.path }.take(50)
+        recentYouTube = (recentYouTube + songs).distinctBy { it.path }.take(50)
         val list = recentYouTube
         scope.launch(Dispatchers.IO) { try { recentFile.writeSafely(YouTube.toJson(list)) } catch (e: Exception) { } }
     }
@@ -652,8 +652,15 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
     private fun addRecent(song: Song) {
         if (recentYouTube.firstOrNull()?.path == song.path) return
         recentYouTube = (listOf(song) + recentYouTube.filter { it.path != song.path }).take(50)
+        feed.followLatest()
         val list = recentYouTube
-        scope.launch(Dispatchers.IO) { try { recentFile.writeSafely(YouTube.toJson(list)) } catch (e: Exception) { } }
+        try { recentFile.writeSafely(YouTube.toJson(list)) } catch (e: Exception) { }
+    }
+
+    /** Flushes the last-played list and account sync immediately, before the app or activity is closed. */
+    fun persistNow() {
+        try { recentFile.writeSafely(YouTube.toJson(recentYouTube)) } catch (e: Exception) { }
+        account.backup(false)
     }
 
     fun seen(songs: List<Song>) = songs.forEach { seenYouTube[it.id] = it }

@@ -34,6 +34,11 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.13" date="2026-12-24">
+      <description>
+        <p>Android: Smart Listening follows Online Search songs immediately, and closing the app preserves the queue, last track and position. Windows and Linux also restore the last track on reopening.</p>
+      </description>
+    </release>
     <release version="1.9.12" date="2026-12-23">
       <description>
         <p>Windows and Android: choose YouTube Music stream quality. Android: open an artist's catalog from the player.</p>
