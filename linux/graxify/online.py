@@ -10,6 +10,7 @@ from .texts import t, tf
 from .views import SongTable, empty_state, label, text_button
 
 RECENT_LIMIT = 100
+SEARCH_HISTORY_LIMIT = 12
 AUTOPLAY_SONGS = 25
 
 
@@ -76,6 +77,38 @@ class YouTubeApp:
             self.youtube_recent.remove(track)
         self.youtube_recent.insert(0, track)
         del self.youtube_recent[RECENT_LIMIT:]
+        self.settings.save_soon()
+
+    def play_single(self, track):
+        """Plays one song (e.g. from search) so smart autoplay follows it instead of unrelated rows below."""
+        self.autoplay_for = None
+        self.player.play_list([track], 0, shuffle=None)
+
+    def add_search_history(self, query):
+        query = (query or "").strip()
+        if len(query) < 2:
+            return
+        items = [q for q in (self.settings["search_history"] or []) if q.casefold() != query.casefold()]
+        items.insert(0, query)
+        self.settings["search_history"] = items[:SEARCH_HISTORY_LIMIT]
+
+    def remove_search_history(self, query):
+        target = (query or "").casefold()
+        items = [q for q in (self.settings["search_history"] or []) if q.casefold() != target]
+        self.settings["search_history"] = items
+
+    def remove_recent_youtube(self, tracks):
+        paths = {t_.path for t_ in tracks}
+        before = len(self.youtube_recent)
+        self.youtube_recent = [t_ for t_ in self.youtube_recent if t_.path not in paths]
+        if len(self.youtube_recent) != before:
+            self.settings.save_soon()
+            return True
+        return False
+
+    def clear_youtube_history(self):
+        self.youtube_recent = []
+        self.settings["search_history"] = []
         self.settings.save_soon()
 
     def in_background(self, work, done, failed):
@@ -200,9 +233,15 @@ class YouTubePage:
         footer.set_margin_bottom(8)
         if not query:
             tracks = list(app.youtube_recent)
-            heading = self._root_heading(t("ytPage"), t("ytRecent") if tracks else "",
-                                         self._source_buttons() + [self._autoplay_button()])
-            body = self._youtube_table(tracks) if tracks else empty_state("web-browser-symbolic", t("ytEmptyTitle"), t("ytEmpty"))
+            queries = list(self.settings["search_history"] or [])
+            buttons = self._source_buttons() + [self._autoplay_button()]
+            if tracks or queries:
+                buttons.append(text_button(t("ytClearHistory"), self._clear_history, None, "edit-clear-all-symbolic"))
+            heading = self._root_heading(t("ytPage"), t("ytRecent") if tracks else "", buttons)
+            body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            if queries:
+                body.pack_start(self._search_history_chips(queries), False, False, 0)
+            body.pack_start(self._youtube_table(tracks, recent=True) if tracks else empty_state("web-browser-symbolic", t("ytEmptyTitle"), t("ytEmpty")), True, True, 0)
             return self._youtube_box(heading, body, footer)
         heading = self._root_heading(tf("resultsFor", query), "", self._source_buttons() + [self._autoplay_button()])
         result = self.yt_results.get((source, query))
@@ -235,9 +274,52 @@ class YouTubePage:
         box.pack_start(footer, False, False, 0)
         return box
 
-    def _youtube_table(self, tracks):
+    def _search_history_chips(self, queries):
+        flow = Gtk.FlowBox()
+        flow.set_selection_mode(Gtk.SelectionMode.NONE)
+        flow.set_column_spacing(6)
+        flow.set_row_spacing(6)
+        flow.set_margin_start(24)
+        flow.set_margin_end(24)
+        for query in queries:
+            chip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+            open_btn = text_button(query, lambda q=query: self._apply_search_history(q))
+            open_btn.set_relief(Gtk.ReliefStyle.NONE)
+            remove_btn = Gtk.Button(label="×")
+            remove_btn.set_relief(Gtk.ReliefStyle.NONE)
+            remove_btn.set_tooltip_text(t("ytRemoveHistory"))
+            remove_btn.connect("clicked", lambda *_a, q=query: self._remove_search_history(q))
+            chip.pack_start(open_btn, False, False, 0)
+            chip.pack_start(remove_btn, False, False, 0)
+            flow.add(chip)
+        return flow
+
+    def _apply_search_history(self, query):
+        self.search.set_text(query)
+        self.search.set_position(-1)
+
+    def _remove_search_history(self, query):
+        self.app.remove_search_history(query)
+        if self.history and self.history[-1][0] == "youtube":
+            self._rebuild_top()
+
+    def _remove_recent_indexes(self, tracks, indexes):
+        chosen = [tracks[i] for i in indexes if 0 <= i < len(tracks)]
+        if self.app.remove_recent_youtube(chosen):
+            self.toast(t("ytHistoryRemoved"))
+            if self.history and self.history[-1][0] == "youtube":
+                self._rebuild_top()
+
+    def _clear_history(self):
+        self.app.clear_youtube_history()
+        self.toast(t("ytHistoryCleared"))
+        if self.history and self.history[-1][0] == "youtube":
+            self._rebuild_top()
+
+    def _youtube_table(self, tracks, recent=False):
         owner = type("Owner", (), {})()
-        owner.menu_extra = lambda indexes: []
+        owner.menu_extra = (lambda indexes: [(t("ytRemoveHistory"), lambda: self._remove_recent_indexes(tracks, indexes))]) if recent else (lambda indexes: [])
+        owner.activate = lambda list_tracks, index: self.app.play_single(list_tracks[index])
         table = SongTable(self, tracks, ("title", "artist", "album", "time"), sortable=False, owner=owner)
         self.yt_table = table
         return table
@@ -269,7 +351,10 @@ class YouTubePage:
         def done(result):
             tracks, continuation = result
             self.yt_searching.discard((source, query))
-            self.yt_results[(source, query)] = {"tracks": [self.app.remember_youtube(s) for s in tracks], "continuation": continuation}
+            remembered = [self.app.remember_youtube(s) for s in tracks]
+            if remembered:
+                self.app.add_search_history(query)
+            self.yt_results[(source, query)] = {"tracks": remembered, "continuation": continuation}
             self._youtube_refresh(query)
 
         def failed(error):

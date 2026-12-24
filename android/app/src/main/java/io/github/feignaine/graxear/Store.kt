@@ -53,6 +53,7 @@ object Keys {
     const val PLAYBACK_QUEUE = "playback_queue"
     const val PLAYBACK_INDEX = "playback_index"
     const val PLAYBACK_POSITION = "playback_position"
+    const val SEARCH_HISTORY = "search_history"
 }
 
 internal fun youtubeMaxKbps(quality: String, metered: Boolean, mobileBitRate: Int): Int = when (quality) {
@@ -232,6 +233,40 @@ class Store(context: Context) {
     /** Smart autoplay: similar songs from YouTube Music are added when the last song starts. */
     var autoplay by mutableStateOf(prefs.getBoolean(Keys.AUTOPLAY, true))
         private set
+
+    /** Recent search queries shown when the search box is empty. */
+    var searchHistory by mutableStateOf(loadSearchHistory())
+        private set
+
+    fun addSearchHistory(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return
+        val next = (listOf(trimmed) + searchHistory.filterNot { it.equals(trimmed, ignoreCase = true) }).take(12)
+        searchHistory = next
+        saveSearchHistory(next)
+    }
+
+    fun removeSearchHistory(query: String) {
+        val next = searchHistory.filterNot { it.equals(query, ignoreCase = true) }
+        searchHistory = next
+        saveSearchHistory(next)
+    }
+
+    fun clearSearchHistory() {
+        searchHistory = emptyList()
+        saveSearchHistory(emptyList())
+    }
+
+    private fun saveSearchHistory(list: List<String>) {
+        prefs.edit().putString(Keys.SEARCH_HISTORY, JSONArray(list).toString()).apply()
+    }
+
+    private fun loadSearchHistory(): List<String> = try {
+        val array = JSONArray(prefs.getString(Keys.SEARCH_HISTORY, "[]") ?: "[]")
+        (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+    } catch (e: Exception) {
+        emptyList()
+    }
 
     /** Who this phone is in a Jam: made up once, so rejoining after a network change counts as the same person. */
     val jamMember: String = prefs.getString(Keys.JAM_MEMBER, null) ?: java.util.UUID.randomUUID().toString().also {

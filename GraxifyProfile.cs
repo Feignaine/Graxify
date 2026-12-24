@@ -450,7 +450,7 @@ internal sealed partial class PlayerWindow
         foreach (object song in songs)
         {
             number++;
-            Grid row = new Grid { Margin = new Thickness(0, 3, 0, 3) };
+            Grid row = new Grid { Margin = new Thickness(0, 3, 0, 3), Background = Brushes.Transparent };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(30) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.Children.Add(MakeText(number.ToString(CultureInfo.InvariantCulture), 12, "#76737F", null));
@@ -459,6 +459,12 @@ internal sealed partial class PlayerWindow
             words.Children.Add(MakeText(Web.Text(song, "title"), 13, "#E9E9EC", null));
             words.Children.Add(MakeText(Web.Text(song, "artist"), 11.5, "#85838E", null));
             row.Children.Add(words);
+            Track resolved = WantedFrom(song).Found;
+            if (resolved != null)
+            {
+                Track captured = resolved.IsYouTube ? RememberYouTube(resolved) : resolved;
+                AttachSongMenu(row, captured, delegate { StartPlayback(new List<Track> { captured }, captured); });
+            }
             accountLeft.Children.Add(row);
         }
     }

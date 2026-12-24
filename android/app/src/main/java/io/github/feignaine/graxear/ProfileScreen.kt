@@ -240,12 +240,14 @@ private fun ShownPlaylist(state: AppState, data: JSONObject) {
             ) { Text(tr("prSave"), fontWeight = FontWeight.SemiBold) }
         }
         itemsIndexed(songs) { i, song ->
+            val resolved = state.social.resolve(song)
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text((i + 1).toString(), color = GxMuted, fontSize = 13.sp, modifier = Modifier.width(30.dp))
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(song.optString("title"), color = GxText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(song.optString("artist"), color = GxMuted, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                if (resolved != null) SongMenu(state, resolved)
             }
         }
     }

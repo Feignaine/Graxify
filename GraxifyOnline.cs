@@ -1968,7 +1968,10 @@ internal static class OnlineTexts
         { "settingsAutoplay", "Smart autoplay" },
         { "autoplayTip", "When the last song starts, similar songs from YouTube Music are added after it, so the music keeps going." },
         { "ytAutoplayOn", "✦ Autoplay: on" }, { "ytAutoplayOff", "✦ Autoplay: off" },
-        { "ytAutoplayAdded", "Autoplay: {0} similar songs added" }
+        { "ytAutoplayAdded", "Autoplay: {0} similar songs added" },
+        { "ytSearchHistory", "Recent searches" }, { "ytClearHistory", "Clear history" },
+        { "ytRemoveHistory", "Remove from history" }, { "ytHistoryCleared", "History cleared" },
+        { "ytHistoryRemoved", "Removed from history" }
     };
 
     private static readonly Dictionary<string, string> Indonesian = new Dictionary<string, string>
@@ -2017,7 +2020,10 @@ internal static class OnlineTexts
         { "settingsAutoplay", "Autoplay pintar" },
         { "autoplayTip", "Saat lagu terakhir mulai, lagu-lagu mirip dari YouTube Music ditambahkan setelahnya, jadi musik terus berjalan." },
         { "ytAutoplayOn", "✦ Autoplay: nyala" }, { "ytAutoplayOff", "✦ Autoplay: mati" },
-        { "ytAutoplayAdded", "Autoplay: {0} lagu mirip ditambahkan" }
+        { "ytAutoplayAdded", "Autoplay: {0} lagu mirip ditambahkan" },
+        { "ytSearchHistory", "Riwayat pencarian" }, { "ytClearHistory", "Hapus riwayat" },
+        { "ytRemoveHistory", "Hapus dari riwayat" }, { "ytHistoryCleared", "Riwayat dihapus" },
+        { "ytHistoryRemoved", "Dihapus dari riwayat" }
     };
 
     public static string Get(string language, string key)

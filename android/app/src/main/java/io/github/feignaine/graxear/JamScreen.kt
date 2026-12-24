@@ -286,6 +286,7 @@ private fun JamRoom(state: AppState) {
                     IconButton(onClick = { jam.addSongs(listOf(song), next = false) }) {
                         Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = tr("jamAddEnd"), tint = GxLime)
                     }
+                    SongMenu(state, song)
                 }
             }
         }

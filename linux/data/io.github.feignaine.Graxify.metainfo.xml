@@ -34,6 +34,11 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.14" date="2026-12-25">
+      <description>
+        <p>Windows, Linux and Android: right-click or three-dot song menus everywhere for easy playlist adding, removable search and recent history, and search playback now follows the chosen song with Smart autoplay and Smart listening.</p>
+      </description>
+    </release>
     <release version="1.9.13" date="2026-12-24">
       <description>
         <p>Android: Smart Listening follows Online Search songs immediately, and closing the app preserves the queue, last track and position. Windows and Linux also restore the last track on reopening.</p>

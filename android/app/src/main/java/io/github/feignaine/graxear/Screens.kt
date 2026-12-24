@@ -20,6 +20,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -810,6 +812,7 @@ fun PlaylistDialogs(state: AppState) {
 
 // ───── Search ─────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(state: AppState) {
     // One search for everything: songs online to stream (YouTube Music, or Audius / Jamendo), and matches on this phone.
@@ -835,6 +838,7 @@ fun SearchScreen(state: AppState) {
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = {
                 keyboard?.hide()
+                state.store.addSearchHistory(state.ytQuery)
                 state.searchYouTube()
             }),
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -868,19 +872,76 @@ fun SearchScreen(state: AppState) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
             if (q.isEmpty()) {
                 val recent = state.recentYouTube
-                if (recent.isEmpty()) item { Hint(tr("ytIntro")) }
-                else {
-                    item { SectionHeading(tr("ytRecent")) }
-                    itemsIndexed(recent, key = { _, song -> "recent:" + song.path }) { index, song ->
-                        SongRow(state, song, onClick = { state.playYouTube(recent, index) })
+                val queries = state.store.searchHistory
+                if (queries.isNotEmpty()) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tr("ytSearchHistory").uppercase(), color = GxMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { state.clearSearchAndRecentHistory() }) {
+                                Text(tr("ytClearHistory"), color = GxLimeText, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                    item {
+                        FlowRow(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            queries.forEach { entry ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        state.ytQuery = entry
+                                        state.searchYouTube(force = true)
+                                    },
+                                    label = { Text(entry, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = tr("ytRemoveHistory"),
+                                            modifier = Modifier.size(16.dp).clickable { state.store.removeSearchHistory(entry) },
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (recent.isEmpty()) {
+                    if (queries.isEmpty()) item { Hint(tr("ytIntro")) }
+                } else {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tr("ytRecent").uppercase(), color = GxMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            if (queries.isEmpty()) {
+                                TextButton(onClick = { state.clearSearchAndRecentHistory() }) {
+                                    Text(tr("ytClearHistory"), color = GxLimeText, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                    }
+                    itemsIndexed(recent, key = { _, song -> "recent:" + song.path }) { _, song ->
+                        SongRow(
+                            state,
+                            song,
+                            onClick = { state.playSearchSong(song) },
+                            extra = listOf(tr("ytRemoveHistory") to { state.removeRecentYouTube(song) }),
+                        )
                     }
                 }
                 return@LazyColumn
             }
             if (local.isNotEmpty()) {
                 item { SectionHeading(tr("searchOnPhone").uppercase()) }
-                itemsIndexed(local, key = { _, song -> "local:" + song.path }) { index, song ->
-                    SongRow(state, song, onClick = { state.player.play(local, index) })
+                itemsIndexed(local, key = { _, song -> "local:" + song.path }) { _, song ->
+                    SongRow(state, song, onClick = { state.playSearchSong(song) })
                 }
                 item { SectionHeading(tr("searchOnline").uppercase()) }
             }
@@ -897,8 +958,8 @@ fun SearchScreen(state: AppState) {
                 state.ytSongs.isEmpty() -> item { Hint(tr("noResults")) }
                 else -> {
                     val songs = state.ytSongs
-                    itemsIndexed(songs, key = { _, song -> "result:" + song.path }) { index, song ->
-                        SongRow(state, song, onClick = { state.playYouTube(songs, index) })
+                    itemsIndexed(songs, key = { _, song -> "result:" + song.path }) { _, song ->
+                        SongRow(state, song, onClick = { state.playSearchSong(song) })
                     }
                     if (state.ytMoreLoading) item {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -1246,7 +1307,10 @@ fun QueueScreen(state: AppState) {
                         )
                         Text(item.mediaMetadata.artist?.toString() ?: tr("unknownArtist"), color = GxMuted, fontSize = 12.5.sp, maxLines = 1)
                     }
-                    if (!current) {
+                    val song = state.songOf(item)
+                    if (song != null) {
+                        SongMenu(state, song, extra = if (!current) listOf(tr("jamRemove") to { player.removeAt(index) }) else emptyList())
+                    } else if (!current) {
                         IconButton(onClick = { player.removeAt(index) }) { Icon(Icons.Filled.Close, contentDescription = null, tint = GxMuted) }
                     }
                 }

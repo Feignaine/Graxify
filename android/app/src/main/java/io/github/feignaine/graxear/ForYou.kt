@@ -348,7 +348,9 @@ fun ForYouScreen(state: AppState) {
         if (recent.isNotEmpty()) item {
             Shelf(tr("fyRecent")) {
                 items(recent, key = { it.path }) { song ->
-                    ShelfCard(song.artworkUri, song.title, artistLabel(song.artist)) { state.player.play(recent, recent.indexOf(song)) }
+                    ShelfCard(song.artworkUri, song.title, artistLabel(song.artist), menu = { SongMenu(state, song) }) {
+                        state.player.play(recent, recent.indexOf(song))
+                    }
                 }
             }
         }
@@ -358,7 +360,9 @@ fun ForYouScreen(state: AppState) {
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp))
             LazyRow(Modifier.padding(top = 10.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(feed.similar, key = { it.path }) { song ->
-                    ShelfCard(song.artworkUri, song.title, artistLabel(song.artist)) { state.player.play(feed.similar, feed.similar.indexOf(song)) }
+                    ShelfCard(song.artworkUri, song.title, artistLabel(song.artist), menu = { SongMenu(state, song) }) {
+                        state.player.play(feed.similar, feed.similar.indexOf(song))
+                    }
                 }
             }
         }
@@ -480,16 +484,34 @@ private fun Shelf(title: String, content: androidx.compose.foundation.lazy.LazyL
 }
 
 @Composable
-private fun ShelfCard(cover: Uri?, title: String, subtitle: String, round: Boolean = false, badge: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun ShelfCard(
+    cover: Uri?,
+    title: String,
+    subtitle: String,
+    round: Boolean = false,
+    badge: (@Composable () -> Unit)? = null,
+    menu: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     Column(Modifier.width(140.dp).clickable(onClick = onClick), horizontalAlignment = if (round) Alignment.CenterHorizontally else Alignment.Start) {
         Box(Modifier.size(140.dp)) {
             if (round) Box(Modifier.fillMaxSize().clip(CircleShape)) { Cover(cover, Modifier.fillMaxSize(), 0.dp) }
             else Cover(cover, Modifier.fillMaxSize(), 8.dp)
             badge?.invoke()
         }
-        Text(title, color = GxText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp))
-        Text(subtitle, color = GxMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (menu != null && !round) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = GxText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = GxMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                menu()
+            }
+        } else {
+            Text(title, color = GxText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp))
+            Text(subtitle, color = GxMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -508,7 +530,7 @@ private fun FriendCard(state: AppState, friend: JSONObject) {
                 Modifier.border(2.dp, Color(0xFF0F0E17), CircleShape).clickable { state.section = 2; state.account.openProfile(handle) })
             if (live) Box(Modifier.offset(26.dp, 26.dp).size(11.dp).clip(CircleShape).background(Color(0xFF7FD4A0)).border(2.dp, Color(0xFF0F0E17), CircleShape))
         }
-    }) { state.social.play(song) }
+    }, menu = here?.let { resolved -> { SongMenu(state, resolved) } }) { state.social.play(song) }
 }
 
 // ───── Recap ─────

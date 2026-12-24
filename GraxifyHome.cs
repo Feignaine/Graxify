@@ -366,8 +366,8 @@ internal sealed partial class PlayerWindow
         if (homeSimilar.Count > 0)
         {
             List<Track> similar = homeSimilar;
-            AddShelf(TH("smart"), similar.Select(track => Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
-                delegate { StartPlayback(similar, track); }, delegate { StartPlayback(similar, track); })).ToList(),
+            AddShelf(TH("smart"), similar.Select(track => AttachSongMenu(Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
+                delegate { StartPlayback(similar, track); }, delegate { StartPlayback(similar, track); }), track, delegate { StartPlayback(similar, track); })).ToList(),
                 String.Format(TH("smartLine"), homeSimilarTo));
         }
         int tone = 0;
@@ -651,16 +651,65 @@ internal sealed partial class PlayerWindow
         return track.IsOnline ? "home\u0001" + (track.CoverId ?? track.Path) : track.AlbumKey;
     }
 
+    // Attaches a right-click menu to a single song card (Home, Smart listening, shared playlists).
+    private FrameworkElement AttachSongMenu(FrameworkElement element, Track track, Action play)
+    {
+        if (track == null) return element;
+        ContextMenu menu = new ContextMenu();
+        element.ContextMenu = menu;
+        element.ContextMenuOpening += delegate
+        {
+            Track remembered = track.IsYouTube ? RememberYouTube(track) : track;
+            FillYouTubeMenu(menu, remembered, play);
+        };
+        return element;
+    }
+
+    private FrameworkElement AttachCollectionMenu(FrameworkElement element, List<Track> tracks, Action play)
+    {
+        if (tracks == null || tracks.Count == 0) return element;
+        ContextMenu menu = new ContextMenu();
+        element.ContextMenu = menu;
+        element.ContextMenuOpening += delegate
+        {
+            menu.Items.Clear();
+            MenuItem playItem = new MenuItem { Header = T("menuPlay") };
+            playItem.Click += delegate { play(); };
+            menu.Items.Add(playItem);
+            MenuItem next = new MenuItem { Header = T("menuPlayNext") };
+            next.Click += delegate
+            {
+                queue.RemoveAll(tracks.Contains);
+                queue.InsertRange(0, tracks);
+                UpdateNext();
+            };
+            menu.Items.Add(next);
+            MenuItem later = new MenuItem { Header = T("menuQueue") };
+            later.Click += delegate
+            {
+                foreach (Track t in tracks) queue.Add(t);
+                UpdateNext();
+            };
+            menu.Items.Add(later);
+            MenuItem playlist = new MenuItem { Header = T("menuAddToPlaylist") };
+            FillPlaylistMenu(playlist, delegate { return tracks.ToList(); });
+            menu.Items.Add(playlist);
+        };
+        return element;
+    }
+
     // A local song stands for its album; an online song for itself.
     private FrameworkElement TrackCard(Track track)
     {
         if (track.IsOnline)
         {
-            return Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(), delegate { PlayHomeTrack(track); }, delegate { PlayHomeTrack(track); });
+            return AttachSongMenu(Card(track.Title, track.Artist, CoverKey(track), track, false, null, NoteGlyph(),
+                delegate { PlayHomeTrack(track); }, delegate { PlayHomeTrack(track); }), track, delegate { PlayHomeTrack(track); });
         }
         List<Track> album = AlbumTracks(track);
-        return Card(track.Album, track.AlbumArtist, CoverKey(track), track, false, null, NoteGlyph(), delegate { OpenAlbumFromHome(track); },
-            delegate { if (album.Count > 0) StartPlayback(album, album[0]); });
+        Action playAlbum = delegate { if (album.Count > 0) StartPlayback(album, album[0]); };
+        return AttachCollectionMenu(Card(track.Album, track.AlbumArtist, CoverKey(track), track, false, null, NoteGlyph(),
+            delegate { OpenAlbumFromHome(track); }, playAlbum), album, playAlbum);
     }
 
     private static UIElement NoteGlyph()
@@ -939,7 +988,7 @@ internal sealed partial class PlayerWindow
         label.VerticalAlignment = VerticalAlignment.Top;
         label.IsHitTestVisible = false;
         art.Children.Insert(2, label);
-        return element;
+        return AttachCollectionMenu(element, songs, play);
     }
 
     // Moods to start from, four to a row.

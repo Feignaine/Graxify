@@ -389,6 +389,8 @@ class GraxifyApplication(YouTubeApp, Gtk.Application):
             self.youtube_started(track)
             if not self.jam.active:
                 self.check_autoplay()
+            if self.window is not None:
+                self.window.refresh_home()
 
     def _state_changed(self, _player):
         if self.window is not None:
@@ -641,6 +643,7 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
         self.search.set_placeholder_text(t("searchHint"))
         self.search.set_width_chars(38)
         self.search.connect("search-changed", self._search_changed)
+        self.search.connect("activate", self._search_activated)
         header.set_custom_title(self.search)
         header.pack_end(icon_button("emblem-system-symbolic", t("settingsTip"), self.show_settings))
         header.pack_end(icon_button("folder-new-symbolic", t("addFolderTip"), self.choose_folder))
@@ -1209,6 +1212,12 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
                 moved.append(i + offset)
         table.select_indexes(moved)
 
+    def _search_activated(self, entry):
+        text = entry.get_text().strip()
+        if text and self.is_youtube_root():
+            self.app.add_search_history(text)
+            self._rebuild_top()
+
     def _search_page(self):
         text = self.search.get_text().strip()
         results = self.app.library.search(text)
@@ -1216,7 +1225,8 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
                                      self._play_buttons(results) if results else [])
         if not results:
             return self._page(heading, empty_state("edit-find-symbolic", t("noResults"), t("noResultsHint")))
-        return self._page(heading, SongTable(self, results))
+        owner = types.SimpleNamespace(activate=lambda list_tracks, index: self.app.play_single(list_tracks[index]))
+        return self._page(heading, SongTable(self, results, owner=owner))
 
     # ── Menus ──
 
@@ -1296,6 +1306,9 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
             self._rebuild_top()
 
     def add_to_playlist(self, playlist_id, tracks):
+        for track in tracks:
+            if youtube.is_kept(track):
+                self.app.remember_youtube(track)
         added = self.settings.add_to_playlist(playlist_id, [track.path for track in tracks])
         playlist = self.settings.playlist(playlist_id)
         self.toast(tf("addedToPlaylist", added, playlist["name"]) if added else tf("alreadyInPlaylist", playlist["name"]))

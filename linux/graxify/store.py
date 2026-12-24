@@ -123,6 +123,7 @@ DEFAULTS = {
     "online_source": "youtube",
     "youtube_songs": [],
     "youtube_recent": [],
+    "search_history": [],
     "last_track": "",
     "last_position": 0.0,
     "jam_member": "",

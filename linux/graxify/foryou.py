@@ -17,7 +17,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
 
 from . import youtube  # noqa: E402
 from .texts import t, tf  # noqa: E402
-from .views import artist_label, cover_image, label, text_button  # noqa: E402
+from .views import artist_label, cover_image, label, popup, text_button  # noqa: E402
 
 TICKS_1970 = 621355968000000000
 LOSSLESS = ("FLAC", "ALAC", "WAV", "WAVE", "AIFF", "APE", "WAVPACK", "WV", "DSD", "DSF", "TTA", "PCM")
@@ -545,7 +545,8 @@ class HomePage:
         recent = recent_tracks(app, log)
         if recent:
             self._shelf(box, t("fyRecent"), [self._card(track, track.title or track.name, artist_label(track.artist),
-                                                        lambda i=i: self.play_tracks(recent, i)) for i, track in enumerate(recent)])
+                                                        lambda i=i: self.play_tracks(recent, i),
+                                                        menu=lambda tr=track: self.song_menu([tr])) for i, track in enumerate(recent)])
         # Home is for streaming; songs on this computer (FLAC, Hi-Res) are one click away in the Library.
         self._online_shelves(box, log, with_recap=True)
         return self._scrolling(box)
@@ -559,7 +560,8 @@ class HomePage:
         for title_key, tag, cards in (("hfStations", t("hfRadio"), feed.stations), ("hfMixes", t("hfMix"), feed.mixes)):
             if cards:
                 self._shelf(box, t(title_key), [self._card(next((s_ for s_ in songs if getattr(s_, "cover_url", "")), songs[0]), title, artists,
-                                                           lambda songs=songs: self.play_tracks(songs, 0), badge=self._tag(tag))
+                                                           lambda songs=songs: self.play_tracks(songs, 0), badge=self._tag(tag),
+                                                           menu=lambda songs=songs: self.collection_menu(songs))
                                                 for title, artists, songs in cards])
         if with_recap:
             recap = Recap(app, False)
@@ -578,7 +580,8 @@ class HomePage:
         if feed.discover:
             songs = feed.discover
             self._shelf(box, t("hfFresh"), [self._card(track, track.title or track.name, artist_label(track.artist),
-                                                       lambda i=i: self.play_tracks(songs, i)) for i, track in enumerate(songs)])
+                                                       lambda i=i: self.play_tracks(songs, i),
+                                                       menu=lambda tr=track: self.song_menu([tr])) for i, track in enumerate(songs)])
         box.pack_start(label(t("hfMoods"), "gx-section-title"), False, False, 10)
         grid = Gtk.FlowBox()
         grid.set_selection_mode(Gtk.SelectionMode.NONE)
@@ -668,7 +671,7 @@ class HomePage:
         scroller.set_size_request(-1, 222)
         box.pack_start(scroller, False, False, 0)
 
-    def _card(self, track, title, subtitle, open_, round_=False, badge=None):
+    def _card(self, track, title, subtitle, open_, round_=False, badge=None, menu=None):
         button = Gtk.Button()
         button.set_relief(Gtk.ReliefStyle.NONE)
         button.get_style_context().add_class("gx-shelf-card")
@@ -691,6 +694,13 @@ class HomePage:
         button.add(column)
         button.set_tooltip_text(title + ("\n" + subtitle if subtitle else ""))
         button.connect("clicked", lambda *_: open_())
+        if menu is not None:
+            def pressed(_widget, event):
+                if event.type == Gdk.EventType.BUTTON_PRESS and event.button == 3:
+                    popup(self, menu(), event)
+                    return True
+                return False
+            button.connect("button-press-event", pressed)
         return button
 
     def _friend_card(self, friend):

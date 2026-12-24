@@ -10,7 +10,7 @@ from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 from . import account, imports, youtube
 from .covers import pixbuf_from_bytes, rounded, square
 from .texts import t, tf
-from .views import label, text_button
+from .views import label, popup, text_button
 
 PHOTO_SIZE = 320
 
@@ -424,4 +424,19 @@ class ProfilePage:
             words.pack_start(label(song.get("title", "")), False, False, 0)
             words.pack_start(label(song.get("artist", ""), "gx-muted gx-small"), False, False, 0)
             row.pack_start(words, True, True, 0)
-            box.pack_start(row, False, False, 2)
+            resolved = account.resolve_song(self.app, song)
+            if resolved is not None:
+                box_event = Gtk.EventBox()
+                box_event.set_visible_window(False)
+                box_event.add(row)
+
+                def _pressed(_widget, event, track=resolved):
+                    if event.type == Gdk.EventType.BUTTON_PRESS and event.button == 3:
+                        popup(self, self.song_menu([track]), event)
+                        return True
+                    return False
+
+                box_event.connect("button-press-event", _pressed)
+                box.pack_start(box_event, False, False, 2)
+            else:
+                box.pack_start(row, False, False, 2)

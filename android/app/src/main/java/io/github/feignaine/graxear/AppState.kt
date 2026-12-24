@@ -697,6 +697,7 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
                     }
                 }
                 seen(results.songs)
+                if (results.songs.isNotEmpty()) store.addSearchHistory(query)
                 ytResults = results
                 ytSongs = results.songs
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -735,6 +736,28 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
     fun playYouTube(songs: List<Song>, index: Int) {
         seen(songs)
         player.play(songs, index)
+    }
+
+    /** Plays one song (e.g. from search) so autoplay and Smart listening follow it instead of rows below. */
+    fun playSearchSong(song: Song) {
+        if (song.online) seen(listOf(song))
+        autoplayFor = null
+        player.play(listOf(song), 0)
+    }
+
+    fun removeRecentYouTube(song: Song) {
+        val next = recentYouTube.filterNot { it.path == song.path }
+        if (next.size == recentYouTube.size) return
+        recentYouTube = next
+        scope.launch(Dispatchers.IO) { try { recentFile.writeSafely(YouTube.toJson(next)) } catch (e: Exception) { } }
+        toast(t("ytHistoryRemoved"))
+    }
+
+    fun clearSearchAndRecentHistory() {
+        recentYouTube = emptyList()
+        store.clearSearchHistory()
+        scope.launch(Dispatchers.IO) { try { recentFile.writeSafely("[]") } catch (e: Exception) { } }
+        toast(t("ytHistoryCleared"))
     }
 
     /** Plays songs like this one after it ("song radio"). The song keeps playing if it already is. */

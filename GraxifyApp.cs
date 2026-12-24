@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.13";
+    public const string Version = "1.9.14";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -151,6 +151,7 @@ internal sealed class PlayerState
     [DataMember] public string RadioCountry { get; set; }
     [DataMember] public List<YouTubeSong> YouTubeSongs { get; set; }
     [DataMember] public List<string> YouTubeRecent { get; set; }
+    [DataMember] public List<string> YouTubeSearchHistory { get; set; }
     [DataMember] public double? LastTrackPosition { get; set; }
     [DataMember] public bool? Autoplay { get; set; }
     [DataMember] public string OnlineSource { get; set; }
@@ -4345,6 +4346,17 @@ internal sealed partial class PlayerWindow : Window
             searchHint.Visibility = String.IsNullOrEmpty(searchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
             RefreshTracks();
         };
+        searchBox.KeyDown += delegate(object sender, KeyEventArgs args)
+        {
+            if (args.Key != Key.Enter || !IsYouTubeMode) return;
+            string query = searchBox.Text.Trim();
+            if (query.Length > 0)
+            {
+                AddSearchHistory(query);
+                LoadYouTube(true);
+                args.Handled = true;
+            }
+        };
 
         // Body: artist list on the left, albums or songs on the right.
         Grid content = new Grid();
@@ -4775,6 +4787,16 @@ internal sealed partial class PlayerWindow : Window
         SetupOfflineMenu(menu);
         menu.Items.Add(menuOpenFolder);
         trackGrid.ContextMenu = menu;
+        trackGrid.PreviewMouseRightButtonDown += delegate(object sender, MouseButtonEventArgs args)
+        {
+            DataGridRow row = FindAncestor<DataGridRow>(args.OriginalSource as DependencyObject);
+            if (row == null) return;
+            if (!row.IsSelected)
+            {
+                trackGrid.SelectedItems.Clear();
+                trackGrid.SelectedItem = row.Item;
+            }
+        };
         trackGrid.ContextMenuOpening += delegate(object sender, ContextMenuEventArgs args)
         {
             if (trackGrid.SelectedItems.Count == 0)
@@ -8276,6 +8298,14 @@ internal sealed partial class PlayerWindow : Window
         if (track == null) return;
         if (fromView)
         {
+            // When playing from search results, follow the chosen song with autoplay instead of unrelated hits below it.
+            bool searching = !IsPlaylistMode() && searchBox != null && !String.IsNullOrWhiteSpace(searchBox.Text);
+            if (searching)
+            {
+                autoplayFor = null;
+                StartPlayback(new List<Track> { track }, track);
+                return;
+            }
             StartPlayback(OrderedTracks(), track);
             return;
         }
@@ -8470,11 +8500,11 @@ internal sealed partial class PlayerWindow : Window
         UpdateNowPlaying();
     }
 
-    // The songs to pick from. Shuffling a single would have nothing to shuffle, so it goes on with the whole library.
+    // The songs to pick from. Shuffling a single goes on with the whole library unless smart autoplay is on to follow the song.
     private List<Track> PlayOrder()
     {
         bool radio = currentTrack != null && currentTrack.IsRadio;
-        if (shuffle && !radio && playbackList.Count <= 1 && allTracks.Count > 1) return allTracks;
+        if (shuffle && !radio && !autoplay && playbackList.Count <= 1 && allTracks.Count > 1) return allTracks;
         return playbackList.Count > 0 ? playbackList : OrderedTracks();
     }
 

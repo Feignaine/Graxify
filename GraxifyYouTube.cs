@@ -617,15 +617,19 @@ internal sealed partial class PlayerWindow
 </DataTemplate>";
 
     private const int RecentLimit = 100;
+    private const int SearchHistoryLimit = 12;
 
     // Every YouTube song seen in this session, by path, so the same song is always the same Track.
     private readonly Dictionary<string, Track> youTubeTracks = new Dictionary<string, Track>(StringComparer.Ordinal);
     private readonly List<Track> recentYouTube = new List<Track>();
+    private readonly List<string> youTubeSearchHistory = new List<string>();
     private readonly DispatcherTimer youTubeTimer = new DispatcherTimer();
     private List<YouTubeItem> youTubeItems = new List<YouTubeItem>();
     private Button youTubeButton;
     private Grid youTubePanel;
     private StackPanel youTubeHeader;
+    private StackPanel youTubeHistoryBox;
+    private WrapPanel youTubeHistoryChips;
     private ListBox youTubeList;
     private TextBlock youTubeNote;
     private Button youTubeRetryButton;
@@ -663,6 +667,15 @@ internal sealed partial class PlayerWindow
                 if (id != null && youTubeTracks.TryGetValue(IsKeptPath(id) ? id : Track.YouTubePrefix + id, out track) && !recentYouTube.Contains(track)) recentYouTube.Add(track);
             }
         }
+        if (savedState.YouTubeSearchHistory != null)
+        {
+            foreach (string query in savedState.YouTubeSearchHistory)
+            {
+                string trimmed = (query ?? "").Trim();
+                if (trimmed.Length > 0 && !youTubeSearchHistory.Any(q => String.Equals(q, trimmed, StringComparison.OrdinalIgnoreCase)))
+                    youTubeSearchHistory.Add(trimmed);
+            }
+        }
         youTubeTimer.Interval = TimeSpan.FromMilliseconds(500);
         youTubeTimer.Tick += delegate
         {
@@ -690,6 +703,7 @@ internal sealed partial class PlayerWindow
         }
         state.YouTubeSongs = youTubeTracks.Values.Where(track => used.Contains(track.Path)).Select(YouTubeMusic.Save).ToList();
         state.YouTubeRecent = recentYouTube.Select(KeptId).ToList();
+        state.YouTubeSearchHistory = youTubeSearchHistory.Take(SearchHistoryLimit).ToList();
     }
 
     // The one Track for this song; songs from YouTube can be put in playlists and favorites like any other.
@@ -735,18 +749,25 @@ internal sealed partial class PlayerWindow
     {
         youTubePanel = new Grid { Visibility = Visibility.Collapsed };
         youTubePanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        youTubePanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         youTubePanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Grid.SetRow(youTubePanel, 1);
         main.Children.Add(youTubePanel);
         youTubeHeader = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
         youTubePanel.Children.Add(youTubeHeader);
 
+        youTubeHistoryBox = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 10) };
+        youTubeHistoryChips = new WrapPanel { Orientation = Orientation.Horizontal };
+        youTubeHistoryBox.Children.Add(youTubeHistoryChips);
+        Grid.SetRow(youTubeHistoryBox, 1);
+        youTubePanel.Children.Add(youTubeHistoryBox);
+
         youTubeList = MakeBrowserList();
         youTubeList.ItemTemplate = (DataTemplate)XamlReader.Parse(YouTubeTemplate);
         ScrollViewer.SetCanContentScroll(youTubeList, true);
         VirtualizingStackPanel.SetVirtualizationMode(youTubeList, VirtualizationMode.Recycling);
         Border box = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 6, 2, 6), Child = youTubeList };
-        Grid.SetRow(box, 1);
+        Grid.SetRow(box, 2);
         youTubePanel.Children.Add(box);
         youTubeList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(delegate(object sender, RoutedEventArgs args)
         {
@@ -773,7 +794,7 @@ internal sealed partial class PlayerWindow
         BuildYouTubeMenu();
 
         StackPanel note = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 400 };
-        Grid.SetRow(note, 1);
+        Grid.SetRow(note, 2);
         youTubePanel.Children.Add(note);
         youTubeNote = MakeText("", 13, "#95939E", null);
         youTubeNote.TextAlignment = TextAlignment.Center;
@@ -790,6 +811,11 @@ internal sealed partial class PlayerWindow
     {
         youTubeMenu = new ContextMenu();
         youTubeList.ContextMenu = youTubeMenu;
+        youTubeList.PreviewMouseRightButtonDown += delegate(object sender, MouseButtonEventArgs args)
+        {
+            YouTubeItem item = DataContextOf(args.OriginalSource) as YouTubeItem;
+            if (item != null) youTubeList.SelectedItem = item;
+        };
         youTubeList.ContextMenuOpening += delegate(object sender, ContextMenuEventArgs args)
         {
             YouTubeItem item = DataContextOf(args.OriginalSource) as YouTubeItem ?? youTubeList.SelectedItem as YouTubeItem;
@@ -799,12 +825,13 @@ internal sealed partial class PlayerWindow
                 return;
             }
             youTubeList.SelectedItem = item;
-            FillYouTubeMenu(youTubeMenu, item.Track, delegate { PlayYouTubeItem(item); });
+            bool inRecent = youTubeRadioSeed == null && searchBox.Text.Trim().Length == 0;
+            FillYouTubeMenu(youTubeMenu, item.Track, delegate { PlayYouTubeItem(item); }, inRecent);
         };
     }
 
-    // Also used for YouTube songs in favorites and playlists.
-    private void FillYouTubeMenu(ContextMenu menu, Track track, Action play)
+    // Also used for YouTube songs in favorites, playlists, and Home cards.
+    private void FillYouTubeMenu(ContextMenu menu, Track track, Action play, bool allowRemoveHistory = false)
     {
         menu.Items.Clear();
         MenuItem playItem = new MenuItem { Header = T("menuPlay") };
@@ -841,6 +868,88 @@ internal sealed partial class PlayerWindow
         MenuItem favorite = new MenuItem { Header = T(favorites.Contains(track.Path) ? "ytUnfavorite" : "ytFavorite") };
         favorite.Click += delegate { ToggleYouTubeFavorite(track); };
         menu.Items.Add(favorite);
+        if (allowRemoveHistory)
+        {
+            MenuItem removeHistory = new MenuItem { Header = T("ytRemoveHistory") };
+            removeHistory.Click += delegate { RemoveRecentYouTube(track); };
+            menu.Items.Add(removeHistory);
+        }
+    }
+
+    private void AddSearchHistory(string query)
+    {
+        query = (query ?? "").Trim();
+        if (query.Length < 2) return;
+        youTubeSearchHistory.RemoveAll(q => String.Equals(q, query, StringComparison.OrdinalIgnoreCase));
+        youTubeSearchHistory.Insert(0, query);
+        if (youTubeSearchHistory.Count > SearchHistoryLimit)
+            youTubeSearchHistory.RemoveRange(SearchHistoryLimit, youTubeSearchHistory.Count - SearchHistoryLimit);
+        saveTimer.Stop();
+        saveTimer.Start();
+    }
+
+    private void RemoveSearchHistory(string query)
+    {
+        if (youTubeSearchHistory.RemoveAll(q => String.Equals(q, query, StringComparison.OrdinalIgnoreCase)) == 0) return;
+        saveTimer.Stop();
+        saveTimer.Start();
+        UpdateYouTubeHeader();
+    }
+
+    private void RemoveRecentYouTube(Track track)
+    {
+        if (recentYouTube.RemoveAll(t => t.Path == track.Path) == 0) return;
+        saveTimer.Stop();
+        saveTimer.Start();
+        ShowMessage(T("ytHistoryRemoved"));
+        if (IsYouTubeMode && youTubeRadioSeed == null && searchBox.Text.Trim().Length == 0) LoadYouTube(true);
+    }
+
+    private void ClearYouTubeHistory()
+    {
+        recentYouTube.Clear();
+        youTubeSearchHistory.Clear();
+        saveTimer.Stop();
+        saveTimer.Start();
+        ShowMessage(T("ytHistoryCleared"));
+        if (IsYouTubeMode) LoadYouTube(true);
+    }
+
+    private void UpdateYouTubeHistoryChips()
+    {
+        if (youTubeHistoryBox == null || youTubeHistoryChips == null) return;
+        bool show = youTubeRadioSeed == null && searchBox.Text.Trim().Length == 0 && youTubeSearchHistory.Count > 0;
+        youTubeHistoryBox.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        youTubeHistoryChips.Children.Clear();
+        if (!show) return;
+        foreach (string query in youTubeSearchHistory.ToList())
+        {
+            string captured = query;
+            Border chip = new Border
+            {
+                Background = MakeBrush("#211F29"),
+                CornerRadius = new CornerRadius(14),
+                Margin = new Thickness(0, 0, 8, 6),
+                Padding = new Thickness(10, 4, 4, 4)
+            };
+            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            Button open = MakeButton(captured, "Transparent", "#DEDDE3", new Thickness(2, 1, 4, 1));
+            open.FontSize = 11.5;
+            open.Click += delegate
+            {
+                searchBox.Text = captured;
+                searchBox.CaretIndex = captured.Length;
+                LoadYouTube(true);
+            };
+            Button remove = MakeButton("×", "Transparent", "#827F8B", new Thickness(6, 0, 6, 1));
+            remove.FontSize = 12;
+            remove.ToolTip = T("ytRemoveHistory");
+            remove.Click += delegate { RemoveSearchHistory(captured); };
+            row.Children.Add(open);
+            row.Children.Add(remove);
+            chip.Child = row;
+            youTubeHistoryChips.Children.Add(chip);
+        }
     }
 
     private void UpdateYouTubePage()
@@ -888,7 +997,15 @@ internal sealed partial class PlayerWindow
         smart.ToolTip = T("autoplayTip");
         smart.Click += delegate { ToggleAutoplay(); };
         youTubeHeader.Children.Add(smart);
+        if (query.Length == 0 && youTubeRadioSeed == null && (recentYouTube.Count > 0 || youTubeSearchHistory.Count > 0))
+        {
+            Button clear = MakeSettingsAction(T("ytClearHistory"), false);
+            clear.Margin = new Thickness(8, 0, 0, 0);
+            clear.Click += delegate { ClearYouTubeHistory(); };
+            youTubeHeader.Children.Add(clear);
+        }
         if (youTubeRadioSeed == null) AddOnlineSourceButtons();
+        UpdateYouTubeHistoryChips();
     }
 
     private void RefreshYouTube()
@@ -939,6 +1056,7 @@ internal sealed partial class PlayerWindow
                 if (request != youTubeRequest) return;
                 youTubeProblem = null;
                 youTubeContinuation = page.Continuation;
+                if (page.Tracks.Count > 0) AddSearchHistory(query);
                 ShowYouTube(page.Tracks, true);
             },
             delegate(Exception error)
@@ -1024,10 +1142,13 @@ internal sealed partial class PlayerWindow
         saveTimer.Start();
     }
 
-    // The list on screen becomes the play order.
+    // From song radio, play the radio list. From search or recent history, follow the chosen song instead of playing rows below it.
     private void PlayYouTubeItem(YouTubeItem item)
     {
-        List<Track> tracks = youTubeItems.Select(other => other.Track).ToList();
+        List<Track> tracks = youTubeRadioSeed != null
+            ? youTubeItems.Select(other => other.Track).ToList()
+            : new List<Track> { item.Track };
+        autoplayFor = null;
         StartPlayback(tracks, item.Track);
     }
 
