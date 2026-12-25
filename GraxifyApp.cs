@@ -42,7 +42,7 @@ using Forms = System.Windows.Forms;
 
 internal static class AppInfo
 {
-    public const string Version = "1.9.15";
+    public const string Version = "1.9.16";
     // The project's home page (GitHub). Empty hides the link in Settings.
     public const string ProjectUrl = "https://github.com/Feignaine/Graxify";
 
@@ -128,6 +128,7 @@ internal sealed class PlayerState
     [DataMember] public List<string> Folders { get; set; }
     [DataMember] public List<string> Favorites { get; set; }
     [DataMember] public string OutputMode { get; set; }
+    [DataMember] public string OutputDeviceId { get; set; }
     [DataMember] public string ReplayGain { get; set; }
     [DataMember] public bool? Gapless { get; set; }
     [DataMember] public double? Volume { get; set; }
@@ -1816,6 +1817,7 @@ internal sealed class AudioEngine : IDisposable
     public EqualizerSettings Equalizer { get; private set; }
 
     public bool Exclusive { get; set; }
+    public string OutputDeviceId { get; set; }
     public string ReplayGainMode { get; set; }
     public bool Gapless { get; set; }
     public string OutputDescription { get; private set; }
@@ -2036,15 +2038,18 @@ internal sealed class AudioEngine : IDisposable
     {
         WaveFormat input = samples.WaveFormat;
         ExclusiveFellBack = false;
+        MMDevice device = ResolveOutputDevice();
         if (Exclusive)
         {
-            WasapiOut exclusive = CreateExclusiveOutput(samples, track);
+            WasapiOut exclusive = CreateExclusiveOutput(samples, track, device);
             if (exclusive != null) return exclusive;
             ExclusiveFellBack = true;
         }
         // Keep queued audio short so seeking (including a click on a lyric line) is
         // heard close to the time the UI jumps to, instead of after a long old buffer.
-        WasapiOut shared = new WasapiOut(AudioClientShareMode.Shared, true, 80);
+        WasapiOut shared = device == null
+            ? new WasapiOut(AudioClientShareMode.Shared, true, 80)
+            : new WasapiOut(device, AudioClientShareMode.Shared, true, 80);
         try
         {
             shared.Init(new SampleToWaveProvider(samples));
@@ -2058,17 +2063,67 @@ internal sealed class AudioEngine : IDisposable
         OutputDescription = mix.SampleRate == input.SampleRate
             ? String.Format("WASAPI Shared · {0} kHz", PlayerWindow.FormatKhz(mix.SampleRate))
             : String.Format("WASAPI Shared · {0} → {1} kHz", PlayerWindow.FormatKhz(input.SampleRate), PlayerWindow.FormatKhz(mix.SampleRate));
+        if (device != null) OutputDescription += " · " + device.FriendlyName;
         return shared;
+    }
+
+    private MMDevice ResolveOutputDevice()
+    {
+        MMDeviceEnumerator enumerator = null;
+        try
+        {
+            enumerator = new MMDeviceEnumerator();
+            if (!String.IsNullOrWhiteSpace(OutputDeviceId))
+            {
+                try { return enumerator.GetDevice(OutputDeviceId); }
+                catch { }
+            }
+            try { return enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia); }
+            catch { return null; }
+        }
+        catch { return null; }
+    }
+
+    public static List<Tuple<string, string>> GetOutputDevices(string defaultLabel)
+    {
+        List<Tuple<string, string>> devices = new List<Tuple<string, string>>();
+        MMDeviceEnumerator enumerator = null;
+        MMDevice defaultDevice = null;
+        try
+        {
+            enumerator = new MMDeviceEnumerator();
+            try { defaultDevice = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia); }
+            catch { }
+            string defaultName = defaultDevice == null ? defaultLabel : defaultLabel + " · " + defaultDevice.FriendlyName;
+            devices.Add(Tuple.Create("", defaultName));
+            string defaultId = defaultDevice == null ? "" : defaultDevice.ID;
+            MMDeviceCollection endpoints = enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
+            for (int i = 0; i < endpoints.Count; i++)
+            {
+                MMDevice device = endpoints[i];
+                try
+                {
+                    if (!String.Equals(device.ID, defaultId, StringComparison.OrdinalIgnoreCase))
+                        devices.Add(Tuple.Create(device.ID, device.FriendlyName));
+                }
+                finally { try { device.Dispose(); } catch { } }
+            }
+        }
+        catch { }
+        finally
+        {
+            if (defaultDevice != null) try { defaultDevice.Dispose(); } catch { }
+            if (enumerator != null) try { enumerator.Dispose(); } catch { }
+        }
+        return devices;
     }
 
     // Picks the best format the sound card accepts in exclusive mode: the file's own rate when possible
     // (bit-perfect), otherwise a supported rate with high-quality resampling.
-    private WasapiOut CreateExclusiveOutput(ISampleProvider samples, Track track)
+    private WasapiOut CreateExclusiveOutput(ISampleProvider samples, Track track, MMDevice device)
     {
         WaveFormat input = samples.WaveFormat;
-        MMDevice device;
-        try { device = new MMDeviceEnumerator().GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia); }
-        catch { return null; }
+        if (device == null) return null;
         int[] rates = new[] { input.SampleRate, 48000, 44100, 96000, 88200, 192000, 176400 }.Distinct().ToArray();
         int[] depths = { 24, 16 };
         bool[] eventModes = { true, false };
@@ -2100,6 +2155,7 @@ internal sealed class AudioEngine : IDisposable
                             (bitPerfect ? " · bit-perfect" : rate != input.SampleRate
                                 ? String.Format(" · resample {0} → {1} kHz", PlayerWindow.FormatKhz(input.SampleRate), PlayerWindow.FormatKhz(rate))
                                 : "");
+                        OutputDescription += " · " + device.FriendlyName;
                         return candidate;
                     }
                     catch
@@ -3568,6 +3624,7 @@ internal sealed partial class PlayerWindow : Window
     private string replayGainMode = "track";
     private volatile string youtubeQuality = "auto";
     private bool exclusiveOutput;
+    private string outputDeviceId;
     private bool gapless = true;
     private bool updatingBrowser;
     private Track currentTrack;
@@ -3682,6 +3739,7 @@ internal sealed partial class PlayerWindow : Window
             if (!String.IsNullOrWhiteSpace(favorite)) favorites.Add(favorite);
         }
         exclusiveOutput = savedState.OutputMode == "exclusive";
+        outputDeviceId = savedState.OutputDeviceId ?? "";
         replayGainMode = savedState.ReplayGain == "off" || savedState.ReplayGain == "album" ? savedState.ReplayGain : "track";
         gapless = savedState.Gapless ?? true;
         viewMode = savedState.View == "tracks" ? "tracks" : "albums";
@@ -3702,6 +3760,7 @@ internal sealed partial class PlayerWindow : Window
 
         engine = new AudioEngine(Dispatcher);
         engine.Exclusive = exclusiveOutput;
+        engine.OutputDeviceId = outputDeviceId;
         engine.ReplayGainMode = replayGainMode;
         engine.Gapless = gapless;
         engine.Volume = (float)(savedState.Volume ?? 0.75);
@@ -5592,6 +5651,8 @@ internal sealed partial class PlayerWindow : Window
             {
                 if ((index == 1) != exclusiveOutput) ToggleOutputMode();
             }));
+        List<Tuple<string, string>> outputDevices = AudioEngine.GetOutputDevices(T("settingsDeviceDefault"));
+        AddSettingsRow(T("settingsDevice"), T("settingsDeviceHint"), MakeOutputDevicePicker(outputDevices));
         AddSettingsRow("ReplayGain", T("gainTip"),
             MakeChoice(new[] { T("settingsGainTrack"), T("settingsGainAlbum"), T("settingsOff") },
                 replayGainMode == "album" ? 1 : replayGainMode == "off" ? 2 : 0, delegate(int index)
@@ -6639,6 +6700,9 @@ internal sealed partial class PlayerWindow : Window
             { "removeFolderMessage", "{0}\n\nIts songs leave the library. The files stay on your disk, and playlists and favorites keep them for when you add the folder again." },
             { "folderRemoved", "Folder removed from the library · {0}" },
             { "settingsPlayback", "PLAYBACK" }, { "settingsOutput", "Audio output" },
+            { "settingsDevice", "Output device" },
+            { "settingsDeviceHint", "Choose a speaker, headphone or earphone connected to Windows." },
+            { "settingsDeviceDefault", "Windows default" },
             { "streamQuality", "YouTube Music quality" },
             { "streamQualityHint", "Applies to the next YouTube Music stream. The bitrate is a ceiling and the source may provide less. YouTube is lossy, not true lossless; Lossless/Original asks for the best available stream. Local files are unchanged." },
             { "qualityAuto", "Auto" }, { "qualityLow", "Low" }, { "qualityMedium", "Medium" }, { "qualityHigh", "High" },
@@ -6798,6 +6862,9 @@ internal sealed partial class PlayerWindow : Window
             { "removeFolderMessage", "{0}\n\nLagu-lagunya keluar dari pustaka. File-nya tetap ada di disk, dan playlist serta favorit tetap menyimpannya kalau folder ini ditambahkan lagi." },
             { "folderRemoved", "Folder dihapus dari pustaka · {0}" },
             { "settingsPlayback", "PEMUTARAN" }, { "settingsOutput", "Output audio" },
+            { "settingsDevice", "Perangkat output" },
+            { "settingsDeviceHint", "Pilih speaker, headphone, atau earphone yang terhubung ke Windows." },
+            { "settingsDeviceDefault", "Default Windows" },
             { "streamQuality", "Kualitas YouTube Music" },
             { "streamQualityHint", "Berlaku untuk streaming YouTube Music berikutnya. Bitrate adalah batas maksimum dan sumber bisa memberi kualitas lebih rendah. YouTube memakai audio lossy, bukan lossless sejati; Lossless/Asli meminta kualitas terbaik yang tersedia. File lokal tidak berubah." },
             { "qualityAuto", "Otomatis" }, { "qualityLow", "Rendah" }, { "qualityMedium", "Sedang" }, { "qualityHigh", "Tinggi" },
@@ -7989,6 +8056,41 @@ internal sealed partial class PlayerWindow : Window
         SaveState();
     }
 
+    private Button MakeOutputDevicePicker(List<Tuple<string, string>> devices)
+    {
+        if (devices == null || devices.Count == 0)
+            devices = new List<Tuple<string, string>> { Tuple.Create("", T("settingsDeviceDefault")) };
+        int selected = devices.FindIndex(device => String.Equals(device.Item1, outputDeviceId ?? "", StringComparison.OrdinalIgnoreCase));
+        if (selected < 0) selected = 0;
+        Button button = MakeSettingsAction(devices[selected].Item2 + "  ▾", false);
+        button.Width = 260;
+        button.HorizontalContentAlignment = HorizontalAlignment.Left;
+        button.ToolTip = devices[selected].Item2;
+        ContextMenu menu = new ContextMenu();
+        for (int i = 0; i < devices.Count; i++)
+        {
+            Tuple<string, string> device = devices[i];
+            string id = device.Item1;
+            MenuItem item = new MenuItem { Header = device.Item2, IsCheckable = true,
+                IsChecked = i == selected };
+            item.Click += delegate { SetOutputDevice(id); };
+            menu.Items.Add(item);
+        }
+        button.Click += delegate { menu.PlacementTarget = button; menu.IsOpen = true; };
+        return button;
+    }
+
+    private void SetOutputDevice(string id)
+    {
+        id = id ?? "";
+        if (String.Equals(outputDeviceId ?? "", id, StringComparison.OrdinalIgnoreCase)) return;
+        outputDeviceId = id;
+        engine.OutputDeviceId = outputDeviceId;
+        RestartCurrent();
+        SaveState();
+        RefreshSettings();
+    }
+
     private void CycleReplayGain()
     {
         SetReplayGainMode(replayGainMode == "track" ? "album" : replayGainMode == "album" ? "off" : "track");
@@ -8109,6 +8211,7 @@ internal sealed partial class PlayerWindow : Window
                 Folders = new List<string>(libraryFolders),
                 Favorites = new List<string>(favorites),
                 OutputMode = exclusiveOutput ? "exclusive" : "shared",
+                OutputDeviceId = outputDeviceId,
                 YouTubeQuality = youtubeQuality,
                 ReplayGain = replayGainMode,
                 Gapless = gapless,
