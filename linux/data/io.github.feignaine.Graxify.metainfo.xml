@@ -34,6 +34,11 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.16" date="2026-12-26">
+      <description>
+        <p>Windows: selectable audio output device in Settings, lyric seek update fixes, and improved online error handling. Android and Linux version numbers synced with 1.9.16.</p>
+      </description>
+    </release>
     <release version="1.9.14" date="2026-12-25">
       <description>
         <p>Windows, Linux and Android: right-click or three-dot song menus everywhere for easy playlist adding, removable search and recent history, and search playback now follows the chosen song with Smart autoplay and Smart listening.</p>
