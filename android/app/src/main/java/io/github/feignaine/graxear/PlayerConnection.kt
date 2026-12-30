@@ -19,6 +19,26 @@ import kotlin.random.Random
 
 const val RadioPrefix = "radio:"
 
+fun Station.toMediaItem(): MediaItem {
+    val uri = Uri.parse(url)
+    return MediaItem.Builder()
+        .setMediaId(RadioPrefix + id)
+        .setUri(uri)
+        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                // No title here, so the song title the station sends shows up; the notification falls back to the station's name.
+                .setStation(name)
+                .setArtist(name)
+                .setDisplayTitle(name)
+                .setArtworkUri(favicon.takeIf { it.startsWith("http") }?.let { Uri.parse(it) })
+                .setIsPlayable(true)
+                .setIsBrowsable(false)
+                .build()
+        )
+        .build()
+}
+
 /** Takes over the player's buttons and song choices (while in a Jam, they act on the shared queue). */
 interface PlayerOverride {
     fun play(songs: List<Song>, start: Int, shuffled: Boolean)
@@ -117,24 +137,7 @@ class PlayerConnection(private val context: Context) {
 
     fun playStation(station: Station) {
         val c = controller ?: return
-        val uri = Uri.parse(station.url)
-        val item = MediaItem.Builder()
-            .setMediaId(RadioPrefix + station.id)
-            .setUri(uri)
-            .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-            .setMediaMetadata(
-                MediaMetadata.Builder()
-                    // No title here, so the song title the station sends shows up; the notification falls back to the station.
-                    .setStation(station.name)
-                    .setArtist(station.name)
-                    .setDisplayTitle(station.name)
-                    .setArtworkUri(station.favicon.takeIf { it.startsWith("http") }?.let { Uri.parse(it) })
-                    .setIsPlayable(true)
-                    .setIsBrowsable(false)
-                    .build()
-            )
-            .build()
-        c.setMediaItem(item)
+        c.setMediaItem(station.toMediaItem())
         c.prepare()
         c.play()
     }

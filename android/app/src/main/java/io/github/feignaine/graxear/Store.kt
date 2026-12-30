@@ -124,7 +124,7 @@ class Store(context: Context) {
         private set
     var favorites by mutableStateOf(prefs.getStringSet(Keys.FAVORITES, emptySet())?.toSet() ?: emptySet())
         private set
-    var playlists by mutableStateOf(loadPlaylists())
+    var playlists by mutableStateOf(readPlaylists(prefs))
         private set
     var eqEnabled by mutableStateOf(prefs.getBoolean(Keys.EQ_ENABLED, false))
         private set
@@ -135,7 +135,7 @@ class Store(context: Context) {
     var eqInfo by mutableStateOf(EqInfo.parse(prefs.getString(Keys.EQ_INFO, "")))
         private set
 
-    var server by mutableStateOf(loadServer())
+    var server by mutableStateOf(readServer(prefs))
         private set
     /** Bit rate (kbps) for server songs on mobile data; 0 = original quality. */
     var mobileBitRate by mutableIntStateOf(prefs.getInt(Keys.MOBILE_BITRATE, 192))
@@ -144,7 +144,7 @@ class Store(context: Context) {
         prefs.getString(Keys.STREAM_QUALITY, "auto")?.takeIf { it in setOf("auto", "low", "medium", "high", "original") } ?: "auto",
     )
         private set
-    var savedStations by mutableStateOf(loadStations())
+    var savedStations by mutableStateOf(readStations(prefs))
         private set
     /** The user chose to skip the music-files permission and only use the server and radio. */
     var onlineOnly by mutableStateOf(prefs.getBoolean(Keys.ONLINE_ONLY, false))
@@ -408,18 +408,6 @@ class Store(context: Context) {
     fun setPlaylistShown(id: String, shown: Boolean) =
         savePlaylists(playlists.map { if (it.id == id) it.copy(shown = shown) else it })
 
-    private fun loadPlaylists(): List<Playlist> = try {
-        val array = JSONArray(prefs.getString(Keys.PLAYLISTS, "[]"))
-        (0 until array.length()).map { i ->
-            val item = array.getJSONObject(i)
-            val paths = item.getJSONArray("paths")
-            Playlist(item.getString("id"), item.getString("name"), (0 until paths.length()).map { paths.getString(it) }, item.optBoolean("shown"),
-                item.optLong("changedAt"))
-        }
-    } catch (e: Exception) {
-        emptyList()
-    }
-
     /** Saves the playlists; the ones that changed note when, for the sync with the account. */
     private fun savePlaylists(list: List<Playlist>, stamp: Boolean = true) {
         val before = playlists.associateBy { it.id }
@@ -446,12 +434,6 @@ class Store(context: Context) {
     }
 
     // ── Music server and radio ──
-
-    private fun loadServer(): ServerConfig? {
-        val url = prefs.getString(Keys.SERVER_URL, null) ?: return null
-        val token = prefs.getString(Keys.SERVER_TOKEN, null) ?: return null
-        return ServerConfig(url, prefs.getString(Keys.SERVER_USER, "") ?: "", prefs.getString(Keys.SERVER_SALT, "") ?: "", token)
-    }
 
     fun saveServer(config: ServerConfig?) {
         server = config
@@ -490,13 +472,6 @@ class Store(context: Context) {
         prefs.edit().putString(Keys.RADIO_SAVED, array.toString()).apply()
     }
 
-    private fun loadStations(): List<Station> = try {
-        val array = JSONArray(prefs.getString(Keys.RADIO_SAVED, "[]"))
-        (0 until array.length()).mapNotNull { Station.fromJson(array.getJSONObject(it)) }
-    } catch (e: Exception) {
-        emptyList()
-    }
-
     // ── Equalizer (applied by the playback service) ──
 
     fun changeEqEnabled(value: Boolean) {
@@ -523,4 +498,29 @@ class Store(context: Context) {
         eqPreset = -1
         prefs.edit().putInt(Keys.EQ_PRESET, -1).putString(Keys.EQ_LEVELS, eqLevels.joinToString(",")).apply()
     }
+}
+
+internal fun readPlaylists(prefs: SharedPreferences): List<Playlist> = try {
+    val array = JSONArray(prefs.getString(Keys.PLAYLISTS, "[]"))
+    (0 until array.length()).map { i ->
+        val item = array.getJSONObject(i)
+        val paths = item.getJSONArray("paths")
+        Playlist(item.getString("id"), item.getString("name"), (0 until paths.length()).map { paths.getString(it) }, item.optBoolean("shown"),
+            item.optLong("changedAt"))
+    }
+} catch (e: Exception) {
+    emptyList()
+}
+
+internal fun readServer(prefs: SharedPreferences): ServerConfig? {
+    val url = prefs.getString(Keys.SERVER_URL, null) ?: return null
+    val token = prefs.getString(Keys.SERVER_TOKEN, null) ?: return null
+    return ServerConfig(url, prefs.getString(Keys.SERVER_USER, "") ?: "", prefs.getString(Keys.SERVER_SALT, "") ?: "", token)
+}
+
+internal fun readStations(prefs: SharedPreferences): List<Station> = try {
+    val array = JSONArray(prefs.getString(Keys.RADIO_SAVED, "[]"))
+    (0 until array.length()).mapNotNull { Station.fromJson(array.getJSONObject(it)) }
+} catch (e: Exception) {
+    emptyList()
 }

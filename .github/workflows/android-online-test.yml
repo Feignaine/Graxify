@@ -7,6 +7,12 @@ on:
     branches: [online]
     paths: ['android/**', '.github/android-online/**', '.github/workflows/android-online-test.yml']
   workflow_dispatch:
+    inputs:
+      part:
+        description: Which short test to run
+        type: choice
+        options: [car, widget]
+        default: car
 
 jobs:
   online:
@@ -106,7 +112,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: bash .github/android-online/${{ github.event_name == 'workflow_dispatch' && 'widget' || 'run' }}.sh
+          script: bash .github/android-online/${{ inputs.part || 'run' }}.sh
 
       - uses: actions/upload-artifact@v4
         if: always()

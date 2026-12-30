@@ -25,22 +25,30 @@ import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.MoreExecutors
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** The sleep timer fades the music out over this long before pausing. */
 private const val SleepFadeMs = 15_000L
 
+private const val AndroidAuto = "com.google.android.projection.gearhead"
+
 /**
  * Plays music in the background, with controls in the notification, on the lock screen, on Bluetooth
- * devices and in Android Auto-style controllers. Settings come from the shared preferences the app writes.
+ * devices and in Android Auto, which also shows the library ([CarLibrary]). Settings come from the shared preferences the app writes.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
+class PlaybackService : MediaLibraryService() {
+    private var session: MediaLibrarySession? = null
+    private lateinit var car: CarLibrary
+    /** Reads the library and asks the internet for the car. */
+    private val background = MoreExecutors.listeningDecorator(java.util.concurrent.Executors.newFixedThreadPool(3))
     private lateinit var player: ExoPlayer
     private var newPlaylist = false
     private lateinit var prefs: SharedPreferences
@@ -79,6 +87,8 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         prefs = getSharedPreferences(Keys.PREFS, MODE_PRIVATE)
         audioManager = getSystemService(AudioManager::class.java)
+        car = CarLibrary(applicationContext, prefs)
+        car.connectServer()
         // Streams (music server, radio): a clear user agent, and redirects between http and https are followed.
         // The user agent is a default header so YouTube streams can send their own.
         val http = DefaultHttpDataSource.Factory()
@@ -172,9 +182,7 @@ class PlaybackService : MediaSessionService() {
         val openApp = PendingIntent.getActivity(
             this, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, player)
-            .setSessionActivity(openApp)
-            .setCallback(object : MediaSession.Callback {
+        session = MediaLibrarySession.Builder(this, player, object : MediaLibrarySession.Callback {
                 override fun onSetMediaItems(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
@@ -183,6 +191,17 @@ class PlaybackService : MediaSessionService() {
                     startPositionMs: Long,
                 ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
                     newPlaylist = true
+                    // From the car: one entry, or only what the driver said.
+                    val single = mediaItems.singleOrNull()
+                    val spoken = single?.requestMetadata?.searchQuery
+                    if (single != null && (spoken != null || CarId.parse(single.mediaId) != null)) {
+                        return background.submit(java.util.concurrent.Callable {
+                            val choice = (if (spoken != null) car.chooseSpoken(spoken) else car.choose(single.mediaId))
+                                ?: throw IllegalStateException("Nothing to play")
+                            choice.followWith?.let(::followWithSimilar)
+                            MediaSession.MediaItemsWithStartPosition(choice.items, choice.start, C.TIME_UNSET)
+                        })
+                    }
                     return super.onSetMediaItems(mediaSession, controller, mediaItems, startIndex, startPositionMs)
                 }
 
@@ -191,13 +210,55 @@ class PlaybackService : MediaSessionService() {
                     controller: MediaSession.ControllerInfo,
                     mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> {
+                    if (mediaItems.any { CarId.parse(it.mediaId) != null }) return background.submit(java.util.concurrent.Callable {
+                        mediaItems.mapNotNull { item -> car.choose(item.mediaId)?.let { it.items[it.start] } }.toMutableList()
+                    })
                     val resolved = mediaItems.map { item ->
                         val uri = item.requestMetadata.mediaUri ?: item.localConfiguration?.uri
                         if (uri == null) item else item.buildUpon().setUri(uri).build()
                     }.toMutableList()
                     return Futures.immediateFuture(resolved)
                 }
+
+                // Shown at once: Android waits for it on the main thread.
+                override fun onGetLibraryRoot(
+                    session: MediaLibrarySession, browser: MediaSession.ControllerInfo, params: LibraryParams?,
+                ): ListenableFuture<LibraryResult<MediaItem>> = Futures.immediateFuture(
+                    if (mayBrowse(browser)) LibraryResult.ofItem(CarLibrary.root(), params) else LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED),
+                )
+
+                override fun onGetChildren(
+                    session: MediaLibrarySession, browser: MediaSession.ControllerInfo, parentId: String, page: Int, pageSize: Int, params: LibraryParams?,
+                ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = browse(browser) {
+                    val items = car.children(parentId)
+                    if (items == null) LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE) else LibraryResult.ofItemList(paged(items, page, pageSize), params)
+                }
+
+                override fun onGetItem(
+                    session: MediaLibrarySession, browser: MediaSession.ControllerInfo, mediaId: String,
+                ): ListenableFuture<LibraryResult<MediaItem>> = browse(browser) {
+                    val item = if (mediaId == CarLibrary.ROOT) CarLibrary.root() else car.item(mediaId)
+                    if (item == null) LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE) else LibraryResult.ofItem(item, null)
+                }
+
+                override fun onSearch(
+                    session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, params: LibraryParams?,
+                ): ListenableFuture<LibraryResult<Void>> {
+                    if (!mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+                    background.execute {
+                        val count = try { car.search(query).size } catch (e: Exception) { 0 }
+                        handler.post { if (this@PlaybackService.session != null) session.notifySearchResultChanged(browser, query, count, params) }
+                    }
+                    return Futures.immediateFuture(LibraryResult.ofVoid(params))
+                }
+
+                override fun onGetSearchResult(
+                    session: MediaLibrarySession, browser: MediaSession.ControllerInfo, query: String, page: Int, pageSize: Int, params: LibraryParams?,
+                ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = browse(browser) {
+                    LibraryResult.ofItemList(paged(car.searchItems(query), page, pageSize), params)
+                }
             })
+            .setSessionActivity(openApp)
             .build()
 
         // Radio: until a station sends the song title, the notification shows the station's name.
@@ -213,6 +274,50 @@ class PlaybackService : MediaSessionService() {
         attachEqualizer(player.audioSessionId)
         applySleep()
         restorePlaybackState()
+    }
+
+    /** Only the car, the system and apps the user lets control media may read the library; not just any app. */
+    private fun mayBrowse(browser: MediaSession.ControllerInfo): Boolean {
+        if (browser.packageName == packageName || browser.packageName == AndroidAuto || browser.isTrusted) return true
+        return try {
+            packageManager.getApplicationInfo(browser.packageName, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0
+        } catch (e: android.content.pm.PackageManager.NameNotFoundException) {
+            false
+        }
+    }
+
+    private fun <T> browse(browser: MediaSession.ControllerInfo, read: () -> LibraryResult<T>): ListenableFuture<LibraryResult<T>> {
+        if (!mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+        return background.submit(java.util.concurrent.Callable {
+            try {
+                read()
+            } catch (e: Exception) {
+                android.util.Log.w("Graxify", "car library", e)
+                LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO)
+            }
+        })
+    }
+
+    private fun paged(items: List<MediaItem>, page: Int, size: Int): List<MediaItem> {
+        val from = (page.toLong() * size).coerceAtMost(items.size.toLong()).toInt()
+        return items.subList(from, (from.toLong() + size).coerceAtMost(items.size.toLong()).toInt())
+    }
+
+    /** One song from a search in the car: songs like it come after it, as the app does with Smart autoplay. */
+    private fun followWithSimilar(song: Song) {
+        if (!prefs.getBoolean(Keys.AUTOPLAY, true)) return
+        background.execute {
+            val similar = try {
+                YouTube.radio(song).drop(1).take(25).map { it.toMediaItem() }
+            } catch (e: Exception) {
+                emptyList()
+            }
+            handler.post {
+                if (session != null && similar.isNotEmpty() && player.currentMediaItem?.mediaId == song.id.toString() && !player.hasNextMediaItem()) {
+                    player.addMediaItems(similar)
+                }
+            }
+        }
     }
 
     private val savePlaybackRunnable = Runnable { savePlaybackState() }
@@ -358,7 +463,7 @@ class PlaybackService : MediaSessionService() {
         player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     // Explicitly stop playback when the app is dismissed from Recents.
     override fun onTaskRemoved(rootIntent: Intent?) {
@@ -377,6 +482,7 @@ class PlaybackService : MediaSessionService() {
         discordPresence?.close()
         discordPresence = null
         handler.removeCallbacksAndMessages(null)
+        background.shutdownNow()
         equalizer?.release()
         equalizer = null
         session?.run {

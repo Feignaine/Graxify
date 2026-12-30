@@ -5,6 +5,16 @@ import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.media.browse.MediaBrowser;
+import android.media.session.MediaController;
+import android.net.Uri;
+import android.service.notification.NotificationListenerService;
+import android.util.Log;
+import java.io.InputStream;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioFormat;
@@ -16,7 +26,8 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 /** Test helper: takes the sound like a call in Discord or WhatsApp ("call", "call-transient") or like a video app ("video"),
- *  or shows Graxify's widget like a home screen does ("widget"; needs "appwidget grantbind" first). */
+ *  or shows Graxify's widget like a home screen does ("widget"; needs "appwidget grantbind" first),
+ *  or reads and plays Graxify's library like Android Auto does ("car", "car-play", "car-say"; results in the log under CAR). */
 public class Main extends Activity {
     private AudioManager audio;
     private AudioFocusRequest focus;
@@ -36,6 +47,9 @@ public class Main extends Activity {
     private void handle(Intent intent) {
         String what = intent.getStringExtra("do");
         if ("widget".equals(what)) { showWidget(); return; }
+        if ("car".equals(what)) { openCar(); return; }
+        if ("car-play".equals(what)) { controls().playFromMediaId(songs.get(intent.getStringExtra("text")), null); return; }
+        if ("car-say".equals(what)) { controls().playFromSearch(intent.getStringExtra("text"), null); return; }
         stop();
         if (what == null || what.equals("end")) return;
         boolean call = what.startsWith("call");
@@ -55,6 +69,56 @@ public class Main extends Activity {
         track.write(silence, 0, silence.length);
         track.setLoopPoints(0, silence.length, -1);
         track.play();
+    }
+
+    /** Apps with notification access may control media; the test turns it on for this one. */
+    public static class Listener extends NotificationListenerService { }
+
+    private MediaBrowser car;
+    private final Map<String, String> songs = new HashMap<>();
+    private final ArrayDeque<String> pages = new ArrayDeque<>();
+
+    private MediaController.TransportControls controls() {
+        return new MediaController(this, car.getSessionToken()).getTransportControls();
+    }
+
+    private void openCar() {
+        car = new MediaBrowser(this, new ComponentName("io.github.feignaine.graxear", "io.github.feignaine.graxear.PlaybackService"),
+            new MediaBrowser.ConnectionCallback() {
+                @Override public void onConnected() { pages.add(car.getRoot()); nextPage(); }
+                @Override public void onConnectionFailed() { Log.i("CAR", "refused"); }
+            }, null);
+        car.connect();
+    }
+
+    private void nextPage() {
+        String page = pages.poll();
+        if (page == null) { Log.i("CAR", "done"); return; }
+        car.subscribe(page, new MediaBrowser.SubscriptionCallback() {
+            private boolean seen;
+            @Override public void onChildrenLoaded(String id, List<MediaBrowser.MediaItem> items) {
+                if (seen) return;
+                seen = true;
+                StringBuilder names = new StringBuilder();
+                Uri picture = null;
+                for (MediaBrowser.MediaItem item : items) {
+                    String title = String.valueOf(item.getDescription().getTitle());
+                    names.append(title).append("; ");
+                    if (picture == null) picture = item.getDescription().getIconUri();
+                    if (item.isPlayable() && (item.getMediaId().startsWith("car|album:") || !songs.containsKey(title))) songs.put(title, item.getMediaId());
+                    if (item.isBrowsable() && !item.getMediaId().startsWith("radio-")) pages.add(item.getMediaId());
+                }
+                Log.i("CAR", "page=" + id + " items=" + names);
+                final Uri open = picture;
+                if (open != null) new Thread(() -> {
+                    try (InputStream in = getContentResolver().openInputStream(open)) {
+                        Log.i("CAR", "picture of " + id + ": " + in.readAllBytes().length + " bytes from " + open.getScheme());
+                    } catch (Exception e) { Log.i("CAR", "no picture for " + id + ": " + e); }
+                }).start();
+                nextPage();
+            }
+            @Override public void onError(String id) { Log.i("CAR", "error page=" + id); nextPage(); }
+        });
     }
 
     private void showWidget() {

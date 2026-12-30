@@ -3,7 +3,12 @@
     android:versionCode="1" android:versionName="1">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <queries><package android:name="io.github.feignaine.graxear" /></queries>
     <application android:label="Fake call">
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTask" />
+        <service android:name=".Main$Listener" android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
     </application>
 </manifest>
