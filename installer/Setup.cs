@@ -209,15 +209,53 @@ internal static class Installer
         List<Process> running = RunningCopies(directory, name);
         foreach (Process process in running)
         {
-            try { process.CloseMainWindow(); }
+            try { AskToQuit(process.Id); }
             catch { }
         }
         foreach (Process process in running)
         {
-            try { process.WaitForExit(10000); }
+            try
+            {
+                if (process.WaitForExit(10000)) continue;
+                process.CloseMainWindow();
+                process.WaitForExit(5000);
+            }
             catch { }
         }
         return RunningCopies(directory, name).Count == 0;
+    }
+
+    private delegate bool WindowCallback(IntPtr window, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(WindowCallback callback, IntPtr parameter);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+
+    // The close button only hides Graxify in the notification area, and hidden it has no main window to close. So it gets
+    // the message Windows itself sends when an app must close for an update: Graxify then saves everything and quits.
+    private static void AskToQuit(int processId)
+    {
+        const uint QueryEndSession = 0x11;
+        const uint AbortIfHung = 0x2;
+        IntPtr closeApp = (IntPtr)1;
+        List<IntPtr> windows = new List<IntPtr>();
+        EnumWindows(delegate(IntPtr window, IntPtr parameter)
+        {
+            uint owner;
+            GetWindowThreadProcessId(window, out owner);
+            if (owner == (uint)processId) windows.Add(window);
+            return true;
+        }, IntPtr.Zero);
+        foreach (IntPtr window in windows)
+        {
+            IntPtr result;
+            SendMessageTimeout(window, QueryEndSession, IntPtr.Zero, closeApp, AbortIfHung, 5000, out result);
+        }
     }
 
     public static void Install(string directory, bool desktopShortcut, Action<string> progress)
