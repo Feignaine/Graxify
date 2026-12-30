@@ -34,6 +34,11 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.19" date="2026-12-30">
+      <description>
+        <p>New glass look on Windows, Android and Linux: clear panels over the colours of the song's cover. Can be switched to a quiet aurora in the settings.</p>
+      </description>
+    </release>
     <release version="1.9.18" date="2026-12-30">
       <description>
         <p>Android: browse, search and play your library in Android Auto. No changes on Linux.</p>
