@@ -286,14 +286,14 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun <T> browse(browser: MediaSession.ControllerInfo, read: () -> LibraryResult<T>): ListenableFuture<LibraryResult<T>> {
-        if (!mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
-        return background.submit(java.util.concurrent.Callable {
+    private fun <T : Any> browse(browser: MediaSession.ControllerInfo, read: () -> LibraryResult<T>): ListenableFuture<LibraryResult<T>> {
+        if (!mayBrowse(browser)) return Futures.immediateFuture(LibraryResult.ofError<T>(LibraryResult.RESULT_ERROR_PERMISSION_DENIED))
+        return background.submit(java.util.concurrent.Callable<LibraryResult<T>> {
             try {
                 read()
             } catch (e: Exception) {
                 android.util.Log.w("Graxify", "car library", e)
-                LibraryResult.ofError(LibraryResult.RESULT_ERROR_IO)
+                LibraryResult.ofError<T>(LibraryResult.RESULT_ERROR_IO)
             }
         })
     }
