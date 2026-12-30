@@ -71,17 +71,18 @@ data class LyricsQuery(val title: String, val artist: String, val album: String,
     val key: String get() = song?.path ?: "$RadioPrefix$artist - $title"
 }
 
-enum class LyricsSource { FILE, TAGS, SERVER, LRCLIB, CHOSEN }
+enum class LyricsSource { FILE, TAGS, SERVER, LRCLIB, CHOSEN, EXTENSION }
 
 data class FoundLyrics(val lyrics: Lyrics, val source: LyricsSource)
 
 /**
  * Looks for lyrics in this order: a file the user chose, an .lrc file next to the song, timed lyrics inside the song,
- * lyrics found earlier, the music server, LRCLIB; plain lyrics inside the song are used when nothing is timed.
+ * lyrics found earlier, the music server, LRCLIB, lyrics extensions; plain lyrics inside the song are used when nothing is timed.
  * Lyrics from the internet are kept on the phone, so they also work offline later.
  */
 class LyricsRepository(private val context: Context, private val store: Store) {
     private val folder = File(context.filesDir, "lyrics")
+    private val extensions = ExtensionRegistry(context)
 
     private fun file(key: String) = File(folder, java.lang.Long.toHexString(remoteId(key)) + ".json")
 
@@ -194,16 +195,27 @@ class LyricsRepository(private val context: Context, private val store: Store) {
             }
         }
         if (store.lyricsOnline) {
+            var fromWeb: Pair<String, FoundLyrics>? = null
             try {
                 val text = LrcLib.find(query)
                 val lyrics = text?.let { Lrc.parse(it) }
-                if (text != null && lyrics != null && (lyrics.synced || plain == null)) {
-                    keep(key, text, LyricsSource.LRCLIB)
-                    return FoundLyrics(lyrics, LyricsSource.LRCLIB)
-                }
+                if (text != null && lyrics != null) fromWeb = text to FoundLyrics(lyrics, LyricsSource.LRCLIB)
                 problem = null
             } catch (e: Exception) {
                 problem = e
+            }
+            if (fromWeb?.second?.lyrics?.synced != true) {
+                val text = extensions.findLyrics(query)
+                val lyrics = text?.let { Lrc.parse(it) }
+                if (text != null && lyrics != null && (lyrics.synced || fromWeb == null)) {
+                    fromWeb = text to FoundLyrics(lyrics, LyricsSource.EXTENSION)
+                }
+            }
+            fromWeb?.let { (text, found) ->
+                if (found.lyrics.synced || plain == null) {
+                    keep(key, text, found.source)
+                    return found
+                }
             }
         }
         if (plain == null && problem != null) throw problem
@@ -379,6 +391,7 @@ fun LyricsScreen(state: AppState) {
     var meaning by remember(query?.key) { mutableStateOf<SongMeaning?>(null) }
     var meaningLoading by remember(query?.key) { mutableStateOf(false) }
     val found = state.lyrics
+    val translateFailed = tr("lyricsTranslateFailed")
 
     fun requestTranslation() {
         val current = found ?: return
@@ -398,7 +411,7 @@ fun LyricsScreen(state: AppState) {
                 }
                 translation = res
             } catch (e: Exception) {
-                translationError = tr("lyricsTranslateFailed")
+                translationError = translateFailed
                 showTranslation = false
             } finally {
                 translationLoading = false
@@ -627,6 +640,7 @@ private fun LyricsView(state: AppState, player: PlayerConnection, found: FoundLy
                     LyricsSource.TAGS -> tr("lyricsFromTags")
                     LyricsSource.SERVER -> tr("fromServer")
                     LyricsSource.LRCLIB -> "LRCLIB"
+                    LyricsSource.EXTENSION -> tr("extSource")
                 }
                 Box(Modifier.fillMaxWidth().padding(24.dp)) {
                     Text(

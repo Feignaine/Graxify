@@ -16,6 +16,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk, Pango  # noqa: E402
 
 from . import USER_AGENT  # noqa: E402
+from .extensions import ExtensionRegistry  # noqa: E402
 from .texts import language, t  # noqa: E402
 
 _TIME_RE = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
@@ -279,7 +280,8 @@ class LyricsWindow(Gtk.Window):
         super().__init__(title=t("lyrics"))
         self.main = main_window
         self.app = main_window.app
-        self.cache = LyricsCache(self.app.store.data_dir)
+        self.cache = LyricsCache(self.app.paths.data)
+        self.extensions = ExtensionRegistry(self.app.paths.data)
         self.set_transient_for(main_window)
         self.set_default_size(560, 640)
         self.lyrics = None
@@ -356,7 +358,7 @@ class LyricsWindow(Gtk.Window):
         later = Gtk.Button(label=t("lyricsLater"))
         later.connect("clicked", lambda *_: self._shift(0.5))
         refresh = Gtk.Button(label=t("lyricsSearchAgain"))
-        refresh.connect("clicked", lambda *_: self.load_track(getattr(self.app.player, "track", None), refresh=True))
+        refresh.connect("clicked", lambda *_: self.load_track(self.app.player.current, refresh=True))
         footer.pack_start(earlier, False, False, 0)
         footer.pack_start(self.offset_label, False, False, 0)
         footer.pack_start(later, False, False, 0)
@@ -364,6 +366,7 @@ class LyricsWindow(Gtk.Window):
         root.pack_start(footer, False, False, 0)
 
         self.connect("delete-event", self._on_close)
+        self.app.player.connect("track-changed", self._track_changed)
         self._update_offset_label()
 
     def _on_close(self, *_args):
@@ -373,10 +376,16 @@ class LyricsWindow(Gtk.Window):
         self.hide()
         return True
 
+    def _track_changed(self, player):
+        if self.get_visible():
+            self.load_track(player.current)
+            if self.show_meaning:
+                self._load_meaning()
+
     def open_for_current(self):
         self.show_all()
         self.present()
-        track = getattr(self.app.player, "track", None)
+        track = self.app.player.current
         if track is not self.track or self.lyrics is None:
             self.load_track(track, refresh=False)
         if self.tick_id is None:
@@ -454,13 +463,21 @@ class LyricsWindow(Gtk.Window):
                     parsed.source = saved.get("source") or "lrclib"
                     found = parsed
             if not found:
-                raw = find_lrclib(track.title, track.artist, getattr(track, "album", ""), getattr(track, "duration", 0))
-                if raw:
-                    parsed = parse_lrc(raw)
-                    if parsed:
-                        parsed.source = "lrclib"
-                        self.cache.save(key, lambda d: d.update({"text": raw, "source": "lrclib"}))
-                        found = parsed
+                song = (track.title, track.artist, getattr(track, "album", ""), getattr(track, "duration", 0))
+                source = "lrclib"
+                try:
+                    raw = find_lrclib(*song)
+                except (OSError, ValueError):
+                    raw = None  # no connection: the window says that nothing was found
+                found = parse_lrc(raw)
+                if not found or not found.synced:
+                    extra = self.extensions.find_lyrics(*song, parse_lrc)
+                    parsed = parse_lrc(extra)
+                    if parsed and (parsed.synced or not found):
+                        raw, source, found = extra, "extension", parsed
+                if found:
+                    found.source = source
+                    self.cache.save(key, lambda d: d.update({"text": raw, "source": source}))
             GLib.idle_add(self._on_loaded, req, found, offset)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -506,7 +523,7 @@ class LyricsWindow(Gtk.Window):
                 row.connect("button-release-event", lambda _w, _e, tm=line_time: self._seek(tm))
             self.lyrics_box.pack_start(row, False, False, 2)
             self.line_widgets.append(lbl)
-        src_map = {"file": t("lyricsSourceFile"), "lrclib": "LRCLIB"}
+        src_map = {"file": t("lyricsSourceFile"), "lrclib": "LRCLIB", "extension": t("extSource")}
         self.source_label.set_text(src_map.get(found.source, found.source))
         self.lyrics_box.show_all()
 
@@ -537,6 +554,7 @@ class LyricsWindow(Gtk.Window):
                     lbl.set_markup('<span size="15pt" weight="bold" foreground="#62606A">%s</span>' % txt)
             self.current_line = idx
             self.current_word = -2
+            self._center(idx)
         if 0 <= idx < len(self.lyrics.lines) and self.lyrics.lines[idx].words and active_word != self.current_word:
             parts = []
             for wi, (_, wt_text) in enumerate(self.lyrics.lines[idx].words):
@@ -545,6 +563,18 @@ class LyricsWindow(Gtk.Window):
             self.line_widgets[idx].set_markup('<span size="15pt" weight="bold">%s</span>' % "".join(parts))
             self.current_word = active_word
         return True
+
+    def _center(self, idx):
+        """Keeps the current line in the middle of the window."""
+        if not 0 <= idx < len(self.line_widgets):
+            return
+        row = self.line_widgets[idx]
+        place = row.translate_coordinates(self.lyrics_box, 0, 0)
+        if place is None:
+            return
+        adjustment = self.lyrics_scroll.get_vadjustment()
+        middle = place[1] + row.get_allocated_height() / 2 - adjustment.get_page_size() / 2
+        adjustment.set_value(max(0.0, min(middle, adjustment.get_upper() - adjustment.get_page_size())))
 
     def _on_translate_toggled(self, button):
         self.show_translation = button.get_active()
@@ -566,6 +596,7 @@ class LyricsWindow(Gtk.Window):
         key = _track_key(self.track)
         lines = [l.text for l in self.lyrics.lines]
         self.source_label.set_text(t("lyricsTranslating"))
+        req = self.req_id
 
         def worker():
             try:
@@ -578,11 +609,13 @@ class LyricsWindow(Gtk.Window):
                         self.cache.save(key, lambda d: d.update({"trans_" + target: result}))
             except Exception:
                 result = None
-            GLib.idle_add(self._on_translated, result, target)
+            GLib.idle_add(self._on_translated, req, result, target)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_translated(self, result, target):
+    def _on_translated(self, req, result, target):
+        if req != self.req_id:
+            return False
         if not result:
             self.source_label.set_text(t("lyricsTranslateFailed"))
             self.translate_btn.set_active(False)
@@ -618,6 +651,7 @@ class LyricsWindow(Gtk.Window):
         self.meaning_box.pack_start(Gtk.Label(label=t("lyricsMeaningLoading")), False, False, 12)
         self.meaning_box.show_all()
         track = self.track
+        req = self.req_id
         key = _track_key(track)
 
         def worker():
@@ -631,11 +665,13 @@ class LyricsWindow(Gtk.Window):
                         self.cache.save(key, lambda d: d.update({"meaning": found}))
             except Exception:
                 found = None
-            GLib.idle_add(self._on_meaning_loaded, found)
+            GLib.idle_add(self._on_meaning_loaded, req, found)
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _on_meaning_loaded(self, found):
+    def _on_meaning_loaded(self, req, found):
+        if req != self.req_id:
+            return False
         self.meaning = found
         if self.show_meaning:
             self._render_meaning(found)

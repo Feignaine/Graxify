@@ -317,16 +317,38 @@ internal static class LyricsFinder
         if (!online || track.IsRadio) return plain;
         lock (missing) if (missing.Contains(key)) return plain;
 
-        string found = LrcLib.Find(track.Title, track.ArtistMissing ? "" : track.Artist, track.AlbumMissing ? "" : track.Album, track.DurationSeconds);
+        string artist = track.ArtistMissing ? "" : track.Artist, album = track.AlbumMissing ? "" : track.Album;
+        string found = null, origin = "lrclib";
+        Exception problem = null;
+        try { found = LrcLib.Find(track.Title, artist, album, track.DurationSeconds); }
+        catch (Exception ex) { problem = ex; }
         Lyrics fromWeb = Lyrics.Parse(found);
+        if (fromWeb == null || !fromWeb.Synced)
+        {
+            string extra = ExtensionRegistry.FindLyrics(track.Title, artist, album, track.DurationSeconds);
+            Lyrics fromExtension = Lyrics.Parse(extra);
+            if (fromExtension != null && (fromExtension.Synced || fromWeb == null))
+            {
+                found = extra;
+                fromWeb = fromExtension;
+                origin = "extension";
+            }
+        }
+        if (fromWeb == null && problem != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(problem).Throw();
         if (fromWeb != null && (fromWeb.Synced || plain == null))
         {
-            Save(key, delegate(Dictionary<string, object> data) { data["text"] = found; data["source"] = "lrclib"; });
-            fromWeb.Source = "lrclib";
+            Save(key, delegate(Dictionary<string, object> data) { data["text"] = found; data["source"] = origin; });
+            fromWeb.Source = origin;
             return fromWeb;
         }
         if (plain == null) lock (missing) missing.Add(key);
         return plain;
+    }
+
+    // A new or changed extension may know songs nobody had lyrics for.
+    public static void ForgetMissing()
+    {
+        lock (missing) missing.Clear();
     }
 
     private static string ReadText(string file)
@@ -467,7 +489,17 @@ internal static class LyricsTexts
         { "settingsAmbiguousBlack", "AMOLED black background" },
         { "settingsAmbiguousBlackTip", "Use a pure black (#000000) background for the player and lyrics overlay." },
         { "settingsImmersiveLook", "Immersive player look" },
-        { "settingsImmersiveLookTip", "Boost the blurred album artwork backdrop behind the full-screen player." }
+        { "settingsImmersiveLookTip", "Boost the blurred album artwork backdrop behind the full-screen player." },
+        { "extTitle", "Lyrics extensions" },
+        { "extHint", "Extra lyrics sources made by the community, asked when lrclib.net has no synced lyrics. An extension is a .json file without any code in it." },
+        { "extAdd", "Add" },
+        { "extRemove", "Remove" },
+        { "extTurnOn", "Turn on" },
+        { "extTurnOff", "Turn off" },
+        { "extInvalid", "This file is not a valid extension: {0}" },
+        { "extAsk", "Add “{0}”?" },
+        { "extAskText", "When you look for lyrics, the song's title, artist, album and length may be sent to:\n{0}\n\nOnly add extensions you trust." },
+        { "lyricsSourceextension", "From an extension" }
     };
 
     private static readonly Dictionary<string, string> Indonesian = new Dictionary<string, string>
@@ -493,7 +525,17 @@ internal static class LyricsTexts
         { "settingsAmbiguousBlack", "Latar hitam AMOLED" },
         { "settingsAmbiguousBlackTip", "Gunakan latar hitam murni (#000000) untuk pemutar dan tampilan lirik." },
         { "settingsImmersiveLook", "Tampilan pemutar Immersive" },
-        { "settingsImmersiveLookTip", "Perkuat latar belakang sampul album blur di balik pemutar layar penuh." }
+        { "settingsImmersiveLookTip", "Perkuat latar belakang sampul album blur di balik pemutar layar penuh." },
+        { "extTitle", "Ekstensi lirik" },
+        { "extHint", "Sumber lirik tambahan buatan komunitas, dipakai kalau lrclib.net tidak punya lirik sinkron. Ekstensi berupa file .json tanpa kode di dalamnya." },
+        { "extAdd", "Tambah" },
+        { "extRemove", "Hapus" },
+        { "extTurnOn", "Nyalakan" },
+        { "extTurnOff", "Matikan" },
+        { "extInvalid", "File ini bukan ekstensi yang valid: {0}" },
+        { "extAsk", "Tambah “{0}”?" },
+        { "extAskText", "Saat kamu mencari lirik, judul, artis, album, dan durasi lagu bisa dikirim ke:\n{0}\n\nTambahkan hanya ekstensi yang kamu percaya." },
+        { "lyricsSourceextension", "Dari ekstensi" }
     };
 
     public static string Get(string language, string key)
@@ -1385,6 +1427,7 @@ internal sealed partial class PlayerWindow
             RefreshSettings();
             SaveState();
         }));
+        AddExtensionSettings();
         AddSettingsRow(TL("settingsImmersiveLook"), TL("settingsImmersiveLookTip"), MakeSwitch(immersiveLook, delegate
         {
             immersiveLook = !immersiveLook;

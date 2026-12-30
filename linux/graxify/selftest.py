@@ -222,9 +222,31 @@ class SelfTest:
         self.check("favorites", len(win.favorite_tracks()) == 2)
         self.shot("09-favorites")
 
+        # Lyrics from an .lrc file next to the song: found, followed, and a click on a line jumps there.
+        song = album.tracks[0]
+        lrc = os.path.splitext(song.path)[0] + ".lrc"
+        with open(lrc, "w", encoding="utf-8") as handle:
+            handle.write("[00:00.00]One\n[00:02.00]<00:02.00>Two <00:02.50>words\n[00:04.00]Three\n")
+        player.play_list([song], 0, False)
+        yield 0.5
+        win.open_lyrics()
+        yield 1.5
+        lyrics = win._lyrics_window
+        self.check("lyrics: read from the .lrc file", lyrics.lyrics is not None and [line.text for line in lyrics.lyrics.lines] == ["One", "Two words", "Three"],
+                   lyrics.source_label.get_text())
+        if lyrics.lyrics is not None:
+            lyrics._seek(lyrics.lyrics.lines[1].time)
+            yield 0.6
+            self.check("lyrics: a click jumps to the line", 1.9 <= player.position() <= 3.9 and lyrics.current_line == 1, player.position())
+        self.shot("09b-lyrics", lyrics)
+        lyrics.close()
+        os.remove(lrc)
+        player.pause()
+
         win.show_settings()
         yield 1.2
         settings_window = app.settings_window
+        self.check("settings opened", settings_window is not None)
         self.shot("10-settings", settings_window)
         adjustment = settings_window.scroller.get_vadjustment()
         adjustment.set_value(adjustment.get_upper())

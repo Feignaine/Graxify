@@ -1,0 +1,10 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <solid android:color="#FF262233" />
+            <corners android:radius="8dp" />
+            <size android:width="52dp" android:height="52dp" />
+        </shape>
+    </item>
+    <item android:bottom="14dp" android:drawable="@drawable/widget_note" android:left="14dp" android:right="14dp" android:top="14dp" />
+</layer-list>

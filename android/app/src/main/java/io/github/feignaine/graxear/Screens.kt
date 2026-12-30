@@ -1430,6 +1430,8 @@ fun SettingsScreen(state: AppState) {
                 ) }) { Text(tr("chooseFolder"), color = GxText) }
             })
 
+            ExtensionSettings(state)
+
             OnlineSettings(state)
 
             SectionHeading(tr("library"))

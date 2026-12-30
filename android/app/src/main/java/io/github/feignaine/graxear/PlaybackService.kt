@@ -101,6 +101,7 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 discordPresence?.update()
+                NowPlayingWidget.update(this@PlaybackService, player)
                 savePlaybackSoon()
             }
 
@@ -370,6 +371,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         savePlaybackState()
+        NowPlayingWidget.stopped(this)
         handler.removeCallbacks(savePlaybackRunnable)
         prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
         discordPresence?.close()

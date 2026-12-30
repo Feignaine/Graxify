@@ -7,7 +7,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 
-from . import DISCORD_APP_ID, PROJECT_URL, VERSION  # noqa: E402
+from . import DISCORD_APP_ID, PROJECT_URL, VERSION, extensions  # noqa: E402
 from .discord import valid_client_id  # noqa: E402
 from .library import in_folder  # noqa: E402
 from .player import EQ_FREQUENCIES, EQ_PRESETS, PRESET_VALUES  # noqa: E402
@@ -233,6 +233,7 @@ class SettingsWindow(Gtk.Window):
         self._general(page)
         self._folders(page)
         self._playback(page)
+        self._extensions(page)
         self._discord(page)
         self._about(page)
         self.scroller.add(page)
@@ -335,6 +336,40 @@ class SettingsWindow(Gtk.Window):
     def _open_eq(self):
         self.close()
         GLib.idle_add(lambda: self.win.show_equalizer() and False)
+
+    def _extensions(self, page):
+        registry = extensions.ExtensionRegistry(self.app.paths.data)
+        self._heading(page, t("lyrics").upper())
+        self._row(page, t("extTitle"), t("extHint"), text_button(t("extAdd"), lambda: self._add_extension(registry)))
+        for manifest, enabled in registry.list():
+            ext_id = manifest["id"]
+            controls = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+            controls.pack_start(text_button(t("extRemove"), lambda i=ext_id: (registry.remove(i), self.refresh())), False, False, 0)
+            switch = self._switch(enabled, lambda on, i=ext_id: registry.enable(i, on))
+            switch.set_valign(Gtk.Align.CENTER)
+            controls.pack_start(switch, False, False, 0)
+            self._row(page, manifest["name"] + "  " + manifest["version"], ", ".join(manifest["hosts"]), controls)
+
+    def _add_extension(self, registry):
+        chooser = Gtk.FileChooserNative.new(t("extTitle"), self, Gtk.FileChooserAction.OPEN, None, None)
+        json_files = Gtk.FileFilter()
+        json_files.set_name("*.json")
+        json_files.add_pattern("*.json")
+        chooser.add_filter(json_files)
+        path = chooser.get_filename() if chooser.run() == Gtk.ResponseType.ACCEPT else None
+        chooser.destroy()
+        if not path:
+            return
+        try:
+            with open(path, encoding="utf-8") as handle:
+                manifest = extensions.parse(handle.read(extensions.MAX_MANIFEST + 1))
+        except (OSError, ValueError) as error:
+            self.win.toast(tf("extInvalid", error))
+            return
+        about = [manifest["description"], manifest["author"], tf("extAskText", "\n".join(manifest["hosts"]))]
+        if confirm(self, tf("extAsk", manifest["name"]), "\n\n".join(a for a in about if a), t("extAdd"), destructive=False):
+            registry.install(manifest)
+            self.refresh()
 
     def _discord(self, page):
         self._heading(page, "DISCORD")

@@ -1,0 +1,8 @@
+<resources>
+    <string name="widget_description">Lagu yang sedang diputar, dengan tombol kontrol</string>
+    <string name="widget_empty">Ketuk untuk memilih lagu</string>
+    <string name="widget_play">Putar</string>
+    <string name="widget_pause">Jeda</string>
+    <string name="widget_next">Lagu berikutnya</string>
+    <string name="widget_previous">Lagu sebelumnya</string>
+</resources>
