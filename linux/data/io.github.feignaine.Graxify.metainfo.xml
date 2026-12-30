@@ -34,6 +34,11 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.18" date="2026-12-30">
+      <description>
+        <p>Android: browse, search and play your library in Android Auto. No changes on Linux.</p>
+      </description>
+    </release>
     <release version="1.9.17" date="2026-12-30">
       <description>
         <p>Lyrics follow the song word by word when the file has word times, can be translated, and show the song's meaning from Genius. Linux has a synced lyrics window. Lyrics extensions add more lyrics sources.</p>
