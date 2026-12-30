@@ -39,7 +39,7 @@ class YouTubeTest {
     /** Talks to YouTube for real; runs only when GRAXIFY_LIVE_YT is set (in CI). */
     @Test
     fun searchesAndStreams() {
-        assumeTrue(System.getenv("GRAXIFY_LIVE_YT") != null)
+        assumeTrue(!System.getenv("GRAXIFY_LIVE_YT").isNullOrEmpty())
         val results = YouTube.search("Raisa Kali Kedua")
         println("Search: " + results.songs.take(5).joinToString { "${it.title} – ${it.artist} (${it.durationMs / 1000}s) ${it.coverId}" })
         assertTrue("no songs found", results.songs.isNotEmpty())

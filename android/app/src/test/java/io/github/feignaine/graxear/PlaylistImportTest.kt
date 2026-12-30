@@ -37,7 +37,7 @@ class PlaylistImportTest {
     /** Talks to YouTube for real; runs only when GRAXIFY_LIVE_YT is set (in CI). */
     @Test
     fun importsForReal() {
-        assumeTrue(System.getenv("GRAXIFY_LIVE_YT") != null)
+        assumeTrue(!System.getenv("GRAXIFY_LIVE_YT").isNullOrEmpty())
         val (name, songs) = PlaylistImport.read("https://www.youtube.com/playlist?list=PLU4GTyMETaQ6_6ZSniBW8x5TGCju1B6RQ")
         println("YouTube playlist: $name · ${songs.size} songs · " + songs.take(3).joinToString { it.artist + " – " + it.title })
         assertTrue(songs.size > 500 && songs.all { it.found != null })

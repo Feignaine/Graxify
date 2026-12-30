@@ -58,7 +58,7 @@ jobs:
         working-directory: android
         env:
           GRAXIFY_TEST_MEDIA: ${{ github.workspace }}/tag-test
-          GRAXIFY_LIVE_YT: '1'
+          GRAXIFY_LIVE_YT: ${{ inputs.part && '' || '1' }} # the short tests do without YouTube, which may refuse GitHub's address
         run: gradle testDebugUnitTest assembleRelease --no-daemon
 
       - name: Build the helper app that imitates a call
