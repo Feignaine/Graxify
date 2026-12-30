@@ -415,11 +415,13 @@ internal sealed partial class PlayerWindow
 
     private TextBox JamTextBox(string text, int max, double size)
     {
-        return new TextBox
+        TextBox field = new TextBox
         {
             Text = text, MaxLength = max, FontSize = size, Background = MakeBrush("#211F29"), Foreground = MakeBrush("#E9E9EC"),
-            BorderBrush = MakeBrush("#312F3A"), BorderThickness = new Thickness(1), Padding = new Thickness(10, 7, 10, 7), CaretBrush = AccentBrush
+            BorderBrush = MakeBrush("#312F3A"), BorderThickness = new Thickness(1), Padding = new Thickness(12, 7, 12, 7), CaretBrush = AccentBrush
         };
+        RoundField(field, 12);
+        return field;
     }
 
     private void UpdateJamPage()

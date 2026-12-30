@@ -205,6 +205,7 @@ class SettingsWindow(Gtk.Window):
         self.set_default_size(760, 720)
         self.set_type_hint(Gdk.WindowTypeHint.DIALOG)
         self.get_style_context().add_class("gx-settings")
+        win.light.attach(self)
         header = Gtk.HeaderBar(title=t("settings"), show_close_button=True)
         self.set_titlebar(header)
         self.scroller = Gtk.ScrolledWindow()
@@ -287,6 +288,11 @@ class SettingsWindow(Gtk.Window):
         self._heading(page, t("settingsGeneral"))
         self._row(page, t("settingsLanguage"), t("settingsLanguageHint"),
                   self._combo([("en", "English"), ("id", "Bahasa Indonesia")], self.settings["language"], self._language))
+        self._row(page, t("coverLight"), t("coverLightHint"), self._switch(self.settings["cover_light"], self._cover_light))
+
+    def _cover_light(self, value):
+        self.settings["cover_light"] = value
+        self.win.update_light()
 
     def _language(self, value):
         if value and value != self.settings["language"]:

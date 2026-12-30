@@ -74,7 +74,7 @@ ui shot 10-appearance
 ui tap Light
 sleep 2
 ui shot 11-light
-ui tap Black
+ui tap "~Black"
 sleep 2
 ui shot 12-black
 ui tap Dark

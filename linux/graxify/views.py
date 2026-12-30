@@ -90,6 +90,7 @@ def text_button(label, callback, css=None, icon=None):
     if icon:
         button.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.BUTTON))
         button.set_always_show_image(True)
+        button.get_style_context().add_class("gx-icon-text")
     button.connect("clicked", lambda *_: callback())
     button.set_valign(Gtk.Align.CENTER)
     if css:
@@ -294,6 +295,7 @@ class SongTable(Gtk.ScrolledWindow):
             self.view.append_column(column)
         self.add(self.view)
         self.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        self.set_margin_end(14)
         self._handlers = [win.player.connect("track-changed", lambda *_: self.refresh_playing())]
         self.connect("destroy", self._destroyed)
         self.fill()

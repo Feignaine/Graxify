@@ -284,6 +284,9 @@ class LyricsWindow(Gtk.Window):
         self.extensions = ExtensionRegistry(self.app.paths.data)
         self.set_transient_for(main_window)
         self.set_default_size(560, 640)
+        light = getattr(main_window, "light", None)
+        if light is not None:
+            light.attach(self)
         self.lyrics = None
         self.track = None
         self.offset = 0.0

@@ -119,6 +119,7 @@ DEFAULTS = {
     "discord_jam_invite": "join",  # "off", "link" (a Join Jam link button) or "join" (Discord's own Join button)
     "discord_app_id": "",
     "window": [1280, 800, False],
+    "cover_light": True,
     "autoplay": True,
     "online_source": "youtube",
     "youtube_songs": [],

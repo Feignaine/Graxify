@@ -38,6 +38,7 @@ from .lyrics import LyricsButton  # noqa: E402
 from .offline_ui import OfflinePage  # noqa: E402
 from .account import Account, Backup  # noqa: E402
 from .foryou import HomePage, Listening, PlayLog, quality_badge  # noqa: E402
+from .glass import Light  # noqa: E402
 from .social import Social, is_collab  # noqa: E402
 from .mpris import Mpris  # noqa: E402
 from .online import RECENT_LIMIT, YouTubeApp, YouTubePage, describe_error  # noqa: E402
@@ -67,6 +68,8 @@ def asset_icon(size):
 
 
 def load_css():
+    # Newer icon themes have no heart or share picture of their own; GTK would show a coloured emoji instead.
+    Gtk.IconTheme.get_default().append_search_path(os.path.join(PACKAGE_DIR, "icons"))
     path = os.path.join(PACKAGE_DIR, "style.css")
     provider = Gtk.CssProvider()
     try:
@@ -631,6 +634,9 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
         self.updating = False
         self.toast_timer = 0
         self.get_style_context().add_class("gx-window")
+        self.light = Light()
+        self.light.attach(self)
+        self._light_for = None
         width, height, maximized = (list(self.settings["window"]) + [1280, 800, False])[:3]
         self.set_default_size(max(760, int(width)), max(520, int(height)))
         if maximized:
@@ -726,7 +732,7 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
             ("albums", "media-optical-symbolic", t("albums")),
             ("artists", "system-users-symbolic", t("artists")),
             ("songs", "audio-x-generic-symbolic", t("songs")),
-            ("favorites", "emblem-favorite-symbolic", t("favorites")),
+            ("favorites", "graxify-heart-symbolic", t("favorites")),
             ("downloads", "folder-download-symbolic", t("offPage")),
             ("jam", "network-workgroup-symbolic", "Jam"),
             ("friends", "avatar-default-symbolic", t("accPage")),
@@ -1084,7 +1090,7 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
         header = page_header(self, False, t("playlistKicker"), t("favorites"), None, None,
                              collection_detail(tracks) if tracks else "", self._play_buttons(tracks) if tracks else [])
         if not tracks:
-            return self._page(header, empty_state("emblem-favorite-symbolic", t("noFavoritesTitle"), t("noFavorites")))
+            return self._page(header, empty_state("graxify-heart-symbolic", t("noFavoritesTitle"), t("noFavorites")))
 
         def remove(indexes):
             self.settings.favorites.difference_update(table.tracks[i].path for i in indexes)
@@ -1739,9 +1745,9 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
 
         right = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         right.set_valign(Gtk.Align.CENTER)
-        self.favorite_button = icon_button("emblem-favorite-symbolic", t("addFavorite"), self._favorite_clicked, css="gx-toggle")
+        self.favorite_button = icon_button("graxify-heart-symbolic", t("addFavorite"), self._favorite_clicked, css="gx-toggle")
         right.pack_start(self.favorite_button, False, False, 0)
-        right.pack_start(icon_button("emblem-shared-symbolic", t("fyShareTip"), self.share_now_playing), False, False, 0)
+        right.pack_start(icon_button("graxify-share-symbolic", t("fyShareTip"), self.share_now_playing), False, False, 0)
         self.eq_button = Gtk.ToggleButton(label="EQ")
         self.eq_button.set_relief(Gtk.ReliefStyle.NONE)
         self.eq_button.get_style_context().add_class("gx-eq-button")
@@ -1843,6 +1849,7 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
         self.repeat_button.set_image(Gtk.Image.new_from_icon_name(
             "media-playlist-repeat-song-symbolic" if player.repeat == "one" else "media-playlist-repeat-symbolic", Gtk.IconSize.BUTTON))
         self.repeat_button.set_tooltip_text(t("repeat_" + player.repeat))
+        self.update_light()
         if track is None:
             self.np_title.set_text(t("nothingPlaying"))
             self.np_artist.set_label("")
@@ -1874,6 +1881,18 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
             duration = player.duration() or track.duration
             self.seek.get_adjustment().set_upper(max(1.0, duration))
             self.duration_label.set_text(format_time(duration))
+
+    def update_light(self):
+        """The window's light follows the song's cover, unless the setting is off."""
+        track = self.player.current if self.settings["cover_light"] else None
+        wanted = track.path if track is not None else None
+        if self._light_for == wanted:
+            return
+        self._light_for = wanted
+        if track is None:
+            self.light.show(None)
+            return
+        self.covers.request(track, 60, lambda pixbuf: self.light.show(pixbuf) if self._light_for == wanted else None)
 
     @staticmethod
     def _set_toggle(button, active):

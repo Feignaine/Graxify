@@ -648,3 +648,178 @@ button.gx-shelf-card:hover {
     border-radius: 4px;
     padding: 2px 6px;
 }
+
+/* ── Glass ── The windows with .gx-glass paint the light themselves (glass.py); everything here lets it through. */
+
+window.gx-glass, .gx-glass .gx-content, .gx-glass .gx-content scrolledwindow, .gx-glass viewport, .gx-glass scrolledwindow,
+.gx-glass stack, .gx-glass iconview.gx-grid, .gx-glass treeview.gx-table, .gx-glass treeview.gx-table header button {
+    background-color: transparent;
+    background-image: none;
+}
+
+window.gx-glass.gx-amoled {
+    background-color: #000000;
+}
+
+.gx-glass headerbar, .gx-glass .titlebar {
+    background-color: transparent;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+.gx-glass .gx-sidebar, .gx-glass .gx-playerbar {
+    background-color: transparent;
+    background-image: linear-gradient(to bottom, alpha(#ffffff, 0.12), alpha(#ffffff, 0.05) 35%, alpha(#ffffff, 0.05));
+    border: 1px solid alpha(#ffffff, 0.12);
+    border-top-color: alpha(#ffffff, 0.30);
+    border-left-color: alpha(#ffffff, 0.20);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.gx-glass .gx-sidebar {
+    border-radius: 22px;
+    margin: 2px 6px 0 10px;
+}
+
+.gx-glass .gx-playerbar {
+    border-radius: 26px;
+    margin: 10px;
+    padding: 9px 20px;
+}
+
+.gx-glass .gx-header {
+    background-image: none;
+}
+
+.gx-glass .gx-nav row {
+    border-radius: 12px;
+}
+
+.gx-glass .gx-nav row:selected {
+    background-color: alpha(@gx_lime, 0.24);
+    color: #e3ddfb;
+}
+
+.gx-glass button {
+    background-color: alpha(#ffffff, 0.09);
+    border-color: alpha(#ffffff, 0.14);
+    border-radius: 12px;
+}
+
+.gx-glass button:hover {
+    background-color: alpha(#ffffff, 0.16);
+}
+
+.gx-glass button:active, .gx-glass button:checked {
+    background-color: alpha(@gx_lime, 0.28);
+}
+
+.gx-glass button:disabled {
+    background-color: alpha(#ffffff, 0.04);
+}
+
+.gx-glass button.flat, .gx-glass button.titlebutton, .gx-glass button.gx-flat, .gx-glass button.gx-np-artist, .gx-glass button.gx-link {
+    background-color: transparent;
+    border-color: transparent;
+}
+
+.gx-glass button.flat:hover, .gx-glass button.titlebutton:hover {
+    background-color: alpha(#ffffff, 0.10);
+}
+
+.gx-glass button.gx-accent-button, .gx-glass button.gx-play, .gx-glass button.suggested-action {
+    background-color: @gx_lime;
+}
+
+.gx-glass button.gx-accent-button {
+    border-radius: 999px;
+}
+
+.gx-glass button.gx-play {
+    border-radius: 999px;
+}
+
+.gx-glass button.gx-accent-button:hover, .gx-glass button.gx-play:hover {
+    background-color: #d4ccf5;
+}
+
+.gx-glass button.destructive-action {
+    background-color: #b8413a;
+}
+
+.gx-glass entry, .gx-glass .gx-headerbar entry {
+    background-color: alpha(#ffffff, 0.09);
+    border-color: alpha(#ffffff, 0.18);
+    border-radius: 999px;
+}
+
+.gx-glass entry:focus, .gx-glass .gx-headerbar entry:focus {
+    border-color: @gx_lime;
+}
+
+.gx-glass .gx-card, .gx-glass button.gx-tile {
+    background-color: alpha(#ffffff, 0.075);
+    border: 1px solid alpha(#ffffff, 0.10);
+    border-top-color: alpha(#ffffff, 0.22);
+    border-radius: 18px;
+}
+
+.gx-glass button.gx-tile {
+    border-radius: 14px;
+}
+
+.gx-glass button.gx-tile:hover, .gx-glass button.gx-shelf-card:hover {
+    background-color: alpha(#ffffff, 0.14);
+}
+
+.gx-glass button.gx-shelf-card {
+    border-radius: 16px;
+}
+
+.gx-glass treeview.gx-table:hover {
+    background-color: alpha(#ffffff, 0.06);
+}
+
+.gx-glass treeview.gx-table:selected, .gx-glass iconview.gx-grid:selected {
+    background-color: alpha(@gx_lime, 0.24);
+}
+
+.gx-glass treeview.gx-table header button {
+    border-color: transparent;
+    border-bottom: 1px solid alpha(#ffffff, 0.12);
+    border-radius: 0;
+}
+
+.gx-glass scale trough, .gx-glass scale.gx-seek trough, .gx-glass scale.gx-volume trough {
+    background-color: alpha(#ffffff, 0.20);
+}
+
+.gx-glass scrollbar slider {
+    background-color: alpha(#ffffff, 0.22);
+}
+
+.gx-glass scrollbar slider:hover {
+    background-color: alpha(#ffffff, 0.38);
+}
+
+.gx-glass .gx-muted, .gx-glass .gx-muted label, .gx-glass .gx-sidebar-heading, .gx-glass .gx-status, .gx-glass .gx-time,
+.gx-glass .gx-np-format, .gx-glass .gx-kicker, .gx-glass .gx-settings-heading {
+    color: #b9b6c3;
+}
+
+/* Menus and popovers open over the page, so they stay solid. */
+popover, popover.background, menu, .menu, .context-menu {
+    background-color: #232030;
+    border-color: alpha(#ffffff, 0.18);
+    border-radius: 14px;
+}
+
+menuitem {
+    border-radius: 8px;
+}
+
+/* Room between an icon and the words next to it. */
+button.gx-icon-text image {
+    margin-right: 7px;
+}

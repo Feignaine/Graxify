@@ -494,7 +494,7 @@ def _paint(widget, color):
     """A mood tile's own soft colour."""
     css = Gtk.CssProvider()
     css.load_from_data(("button { background-image: linear-gradient(90deg, %s, alpha(%s, 0.55)); color: #F2F2F4;"
-                        " border-radius: 10px; min-height: 56px; font-weight: 600; }" % (color, color)).encode())
+                        " border-radius: 16px; min-height: 56px; font-weight: 600; }" % (color, color)).encode())
     widget.get_style_context().add_provider(css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
 

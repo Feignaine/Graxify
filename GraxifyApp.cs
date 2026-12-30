@@ -6029,6 +6029,7 @@ internal sealed partial class PlayerWindow : Window
             FontSize = 13,
             Margin = new Thickness(0, 14, 0, 0)
         };
+        RoundField(dialogInput, 12);
         dialogInput.TextChanged += delegate { UpdateDialogButton(); };
         stack.Children.Add(dialogInput);
         StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
