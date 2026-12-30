@@ -34,6 +34,7 @@ object Keys {
     const val BAR_TINT = "bar_tint"
     const val MINI_FLOATING = "mini_floating"
     const val MINI_TINTED = "mini_tinted"
+    const val PLAYER_LOOK = "player_look"
     const val MIN_DURATION = "min_duration"
     const val FAVORITES = "favorites"
     const val PLAYLISTS = "playlists"
@@ -171,6 +172,8 @@ class Store(context: Context) {
         private set
     var miniTinted by mutableStateOf(prefs.getBoolean(Keys.MINI_TINTED, false))
         private set
+    var playerLook by mutableStateOf(prefs.getString(Keys.PLAYER_LOOK, null) ?: "classic")
+        private set
 
     private fun loadTint(key: String): Tint {
         val parts = prefs.getString(key, null)?.split(",")?.mapNotNull { it.toFloatOrNull() }
@@ -217,6 +220,11 @@ class Store(context: Context) {
     fun changeMiniTinted(value: Boolean) {
         miniTinted = value
         prefs.edit().putBoolean(Keys.MINI_TINTED, value).apply()
+    }
+
+    fun changePlayerLook(value: String) {
+        playerLook = if (value == "immersive") "immersive" else "classic"
+        prefs.edit().putString(Keys.PLAYER_LOOK, playerLook).apply()
     }
 
     // ── Lyrics and sound devices ──

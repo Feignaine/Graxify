@@ -23,6 +23,11 @@ window, dialog, messagedialog, .background {
     color: @gx_text;
 }
 
+window.gx-amoled, .gx-amoled {
+    background-color: #000000;
+    color: #f5f4fb;
+}
+
 headerbar, .titlebar {
     background-image: none;
     background-color: @gx_panel;

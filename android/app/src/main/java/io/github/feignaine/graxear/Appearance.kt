@@ -67,6 +67,12 @@ fun AppearanceScreen(state: AppState) {
                 ChoiceChips(colors.map { names.getValue(it) }, colors.indexOf(store.themeColor)) { store.changeThemeColor(colors[it]) }
                 if (store.themeColor == "custom") TintPicker(store.themeTint) { store.changeThemeTint(it) }
             })
+            val looks = listOf("classic", "immersive")
+            SettingRow(tr("playerLook"), tr("playerLookHint"), below = {
+                ChoiceChips(listOf(tr("lookClassic"), tr("lookImmersive")), looks.indexOf(store.playerLook)) {
+                    store.changePlayerLook(looks[it])
+                }
+            })
 
             SectionHeading(tr("barHeading"))
             SettingRow(tr("barStyle"), below = {

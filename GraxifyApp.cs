@@ -158,6 +158,8 @@ internal sealed class PlayerState
     [DataMember] public string OnlineSource { get; set; }
     [DataMember] public string YouTubeQuality { get; set; }
     [DataMember] public bool? LyricsOnline { get; set; }
+    [DataMember] public string ThemeMode { get; set; }
+    [DataMember] public string PlayerLook { get; set; }
     [DataMember] public string JamMember { get; set; }
     [DataMember] public string JamName { get; set; }
     [DataMember] public bool? CloseToTray { get; set; }

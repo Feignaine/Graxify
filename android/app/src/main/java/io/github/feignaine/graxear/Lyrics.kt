@@ -1,6 +1,7 @@
 package io.github.feignaine.graxear
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,8 +37,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,11 +48,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -91,6 +102,39 @@ class LyricsRepository(private val context: Context, private val store: Store) {
     fun offset(key: String): Long = saved(key)?.optLong("offset") ?: 0L
 
     fun saveOffset(key: String, offsetMs: Long) = save(key) { if (offsetMs == 0L) remove("offset") else put("offset", offsetMs) }
+
+    fun loadTranslation(key: String, lang: String): List<String>? {
+        val arr = saved(key)?.optJSONArray("trans_$lang") ?: return null
+        return (0 until arr.length()).map { arr.optString(it, "") }
+    }
+
+    fun saveTranslation(key: String, lang: String, lines: List<String>) = save(key) {
+        val arr = JSONArray()
+        lines.forEach { arr.put(it) }
+        put("trans_$lang", arr)
+    }
+
+    fun loadMeaning(key: String): SongMeaning? {
+        val obj = saved(key)?.optJSONObject("meaning") ?: return null
+        val url = obj.optString("url", "")
+        if (url.isBlank() && obj.optString("description", "").isBlank()) return null
+        return SongMeaning(
+            title = obj.optString("title", ""),
+            artist = obj.optString("artist", ""),
+            description = obj.optString("description", ""),
+            url = url,
+            releaseDate = obj.optString("releaseDate", ""),
+        )
+    }
+
+    fun saveMeaning(key: String, meaning: SongMeaning) = save(key) {
+        put("meaning", JSONObject()
+            .put("title", meaning.title)
+            .put("artist", meaning.artist)
+            .put("description", meaning.description)
+            .put("url", meaning.url)
+            .put("releaseDate", meaning.releaseDate))
+    }
 
     /** Keeps the lyrics of a text file the user picked. Returns false when there are none in it. */
     fun choose(key: String, uri: Uri): Boolean {
@@ -238,6 +282,76 @@ object LrcLib {
     }
 }
 
+data class SongMeaning(
+    val title: String,
+    val artist: String,
+    val description: String,
+    val url: String,
+    val releaseDate: String,
+)
+
+object LyricsExtras {
+    fun translate(lines: List<String>, targetLang: String): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val out = MutableList(lines.size) { "" }
+        var i = 0
+        while (i < lines.size) {
+            val sb = StringBuilder()
+            val start = i
+            while (i < lines.size && (sb.length + lines[i].length < 2400 || i == start)) {
+                if (sb.isNotEmpty()) sb.append('\n')
+                sb.append(lines[i].replace('\n', ' '))
+                i++
+            }
+            val url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${enc(targetLang)}&dt=t&q=${enc(sb.toString())}"
+            val raw = httpGet(url, 12000)
+            val top = JSONArray(raw)
+            val joined = StringBuilder()
+            val segments = top.optJSONArray(0)
+            if (segments != null) {
+                for (s in 0 until segments.length()) {
+                    val pair = segments.optJSONArray(s) ?: continue
+                    val piece = pair.optString(0, "")
+                    joined.append(piece)
+                }
+            }
+            val split = joined.toString().replace("\r\n", "\n").split('\n')
+            val count = i - start
+            for (k in 0 until count) out[start + k] = split.getOrNull(k)?.trim() ?: ""
+        }
+        return out
+    }
+
+    fun findGeniusMeaning(title: String, artist: String): SongMeaning? {
+        if (title.isBlank()) return null
+        val cleanTitle = title.replace(Regex("""\s*[(\[](feat|ft|with|remaster|live|official|lyric|audio|explicit|from)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE), "").trim()
+        val firstArtist = artist.split(Regex("""\s*[;/]\s*|,\s+|\s+(feat\.?|ft\.?|&|x)\s+""", RegexOption.IGNORE_CASE)).firstOrNull()?.trim().orEmpty()
+        val query = "$firstArtist $cleanTitle".trim()
+        val searchRaw = httpGet("https://genius.com/api/search/multi?q=${enc(query)}", 12000)
+        val sections = JSONObject(searchRaw).optJSONObject("response")?.optJSONArray("sections") ?: return null
+        var songId = 0
+        for (s in 0 until sections.length()) {
+            val sec = sections.optJSONObject(s) ?: continue
+            if (sec.optString("type") != "song") continue
+            val hit = sec.optJSONArray("hits")?.optJSONObject(0)?.optJSONObject("result") ?: continue
+            songId = hit.optInt("id", 0)
+            if (songId > 0) break
+        }
+        if (songId <= 0) return null
+        val songRaw = httpGet("https://genius.com/api/songs/$songId?text_format=plain", 12000)
+        val song = JSONObject(songRaw).optJSONObject("response")?.optJSONObject("song") ?: return null
+        var description = song.optJSONObject("description")?.optString("plain", "")?.trim().orEmpty()
+        if (description == "?") description = ""
+        return SongMeaning(
+            title = song.optString("title", title),
+            artist = song.optString("artist_names", artist),
+            description = description,
+            url = song.optString("url", ""),
+            releaseDate = song.optString("release_date_for_display", ""),
+        )
+    }
+}
+
 // ───── Screen ─────
 
 @Composable
@@ -246,6 +360,9 @@ fun LyricsScreen(state: AppState) {
     val query = state.lyricsQuery()
     val context = LocalContext.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val repo = remember(context, state.store) { LyricsRepository(context, state.store) }
+    val targetLang = if (state.store.language == "id") "id" else "en"
     LaunchedEffect(query?.key) { state.loadLyrics() }
     DisposableEffect(Unit) {
         view.keepScreenOn = true
@@ -254,7 +371,59 @@ fun LyricsScreen(state: AppState) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) state.chooseLyrics(uri) }
     val pick = { picker.launch(arrayOf("*/*")) }
     var timing by remember { mutableStateOf(false) }
+    var showTranslation by remember(query?.key) { mutableStateOf(false) }
+    var translation by remember(query?.key) { mutableStateOf<List<String>?>(null) }
+    var translationLoading by remember(query?.key) { mutableStateOf(false) }
+    var translationError by remember(query?.key) { mutableStateOf<String?>(null) }
+    var showMeaning by remember(query?.key) { mutableStateOf(false) }
+    var meaning by remember(query?.key) { mutableStateOf<SongMeaning?>(null) }
+    var meaningLoading by remember(query?.key) { mutableStateOf(false) }
     val found = state.lyrics
+
+    fun requestTranslation() {
+        val current = found ?: return
+        val key = query?.key ?: return
+        if (translation?.size == current.lyrics.lines.size) return
+        if (translationLoading) return
+        translationLoading = true
+        translationError = null
+        scope.launch {
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val cached = repo.loadTranslation(key, targetLang)
+                    if (cached != null && cached.size == current.lyrics.lines.size) cached
+                    else LyricsExtras.translate(current.lyrics.lines.map { it.text }, targetLang).also {
+                        if (it.size == current.lyrics.lines.size) repo.saveTranslation(key, targetLang, it)
+                    }
+                }
+                translation = res
+            } catch (e: Exception) {
+                translationError = tr("lyricsTranslateFailed")
+                showTranslation = false
+            } finally {
+                translationLoading = false
+            }
+        }
+    }
+
+    fun requestMeaning() {
+        val q = query ?: return
+        if (meaning != null || meaningLoading) return
+        meaningLoading = true
+        scope.launch {
+            try {
+                meaning = withContext(Dispatchers.IO) {
+                    repo.loadMeaning(q.key) ?: LyricsExtras.findGeniusMeaning(q.title, q.artist)?.also {
+                        repo.saveMeaning(q.key, it)
+                    }
+                }
+            } catch (e: Exception) {
+                meaning = null
+            } finally {
+                meaningLoading = false
+            }
+        }
+    }
 
     Column(Modifier.fillMaxSize().swipeToClose(onDown = { state.back() })) {
         TopBar(query?.title?.ifEmpty { null } ?: tr("lyrics"), state, back = true, modifier = Modifier.onSwipe(down = { state.back() })) {
@@ -262,6 +431,12 @@ fun LyricsScreen(state: AppState) {
             IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = tr("lyricsOptions")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 if (found != null && query != null && found.lyrics.lines.any { it.text.isNotBlank() }) {
+                    DropdownMenuItem(text = { Text(tr("lyricsTranslate")) }, onClick = {
+                        menu = false
+                        showMeaning = false
+                        showTranslation = !showTranslation
+                        if (showTranslation) requestTranslation()
+                    })
                     DropdownMenuItem(text = { Text(tr("lyricsShareStory")) }, onClick = {
                         menu = false
                         val active = if (found.lyrics.synced) found.lyrics.indexAt(player.position + state.lyricsOffset).coerceAtLeast(0) else 0
@@ -275,6 +450,13 @@ fun LyricsScreen(state: AppState) {
                         )
                     })
                 }
+                if (query != null) {
+                    DropdownMenuItem(text = { Text(tr("lyricsMeaning")) }, onClick = {
+                        menu = false
+                        showMeaning = !showMeaning
+                        if (showMeaning) requestMeaning()
+                    })
+                }
                 if (found?.lyrics?.synced == true) {
                     DropdownMenuItem(text = { Text(tr("lyricsTiming")) }, onClick = { menu = false; timing = !timing })
                 }
@@ -282,7 +464,15 @@ fun LyricsScreen(state: AppState) {
                 DropdownMenuItem(text = { Text(tr("lyricsAgain")) }, onClick = { menu = false; state.loadLyrics(refresh = true) })
             }
         }
-        if (timing && found?.lyrics?.synced == true) {
+        if (translationLoading || translationError != null) {
+            Text(
+                if (translationLoading) tr("lyricsTranslating") else translationError.orEmpty(),
+                color = GxMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            )
+        }
+        if (!showMeaning && timing && found?.lyrics?.synced == true) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -294,6 +484,7 @@ fun LyricsScreen(state: AppState) {
             }
         }
         when {
+            showMeaning -> SongMeaningView(meaning, meaningLoading)
             query == null -> Hint(tr("nothingPlaying"))
             state.lyricsLoading -> Centered {
                 CircularProgressIndicator(color = GxLime)
@@ -311,17 +502,56 @@ fun LyricsScreen(state: AppState) {
                 OutlinedButton(onClick = { state.loadLyrics(refresh = true) }) { Text(tr("lyricsAgain"), color = GxText) }
                 OutlinedButton(onClick = pick) { Text(tr("lyricsChoose"), color = GxText) }
             }
-            else -> LyricsView(state, player, found)
+            else -> LyricsView(state, player, found, if (showTranslation) translation else null)
         }
     }
 }
 
 @Composable
-private fun LyricsView(state: AppState, player: PlayerConnection, found: FoundLyrics) {
+private fun SongMeaningView(meaning: SongMeaning?, loading: Boolean) {
+    val context = LocalContext.current
+    if (loading) {
+        Centered {
+            CircularProgressIndicator(color = GxLime)
+            Text(tr("lyricsMeaningLoading"), color = GxMuted, modifier = Modifier.padding(top = 16.dp))
+        }
+        return
+    }
+    if (meaning == null) {
+        Hint(tr("lyricsMeaningNone"))
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)) {
+        Text(meaning.title, color = GxText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        val meta = listOf(meaning.artist, meaning.releaseDate).filter { it.isNotBlank() }.joinToString(" · ")
+        if (meta.isNotEmpty()) Text(meta, color = GxLime, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
+        Text(
+            meaning.description.ifBlank { tr("lyricsMeaningNone") },
+            color = if (meaning.description.isBlank()) GxMuted else GxText,
+            fontSize = 15.sp,
+            lineHeight = 23.sp,
+        )
+        Row(Modifier.padding(top = 18.dp, bottom = 24.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(tr("lyricsMeaningSource"), color = GxMuted, fontSize = 12.sp)
+            if (meaning.url.isNotBlank()) {
+                OutlinedButton(onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(meaning.url)))
+                    } catch (e: Exception) {
+                    }
+                }) { Text(tr("lyricsOpenGenius"), color = GxText) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsView(state: AppState, player: PlayerConnection, found: FoundLyrics, translation: List<String>?) {
     val lyrics = found.lyrics
     val list = rememberLazyListState()
     val dragged by list.interactionSource.collectIsDraggedAsState()
     var active by remember(found) { mutableIntStateOf(-1) }
+    var posMs by remember(found) { mutableLongStateOf(0L) }
     // Scrolling by hand wins for a few seconds, then the lyrics follow the song again.
     var follow by remember(found) { mutableStateOf(true) }
     LaunchedEffect(dragged) {
@@ -333,8 +563,9 @@ private fun LyricsView(state: AppState, player: PlayerConnection, found: FoundLy
     if (lyrics.synced) {
         LaunchedEffect(found) {
             while (true) {
-                active = lyrics.indexAt(player.position + state.lyricsOffset)
-                delay(100)
+                posMs = player.position + state.lyricsOffset
+                active = lyrics.indexAt(posMs)
+                delay(60)
             }
         }
         LaunchedEffect(active, follow) { if (follow) list.animateScrollToItem(active.coerceAtLeast(0)) }
@@ -343,24 +574,51 @@ private fun LyricsView(state: AppState, player: PlayerConnection, found: FoundLy
         val center = if (lyrics.synced) maxHeight * 0.38f else 12.dp
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = center, bottom = center + 24.dp)) {
             itemsIndexed(lyrics.lines) { index, line ->
+                val trans = translation?.getOrNull(index)?.takeIf { it.isNotBlank() && !it.equals(line.text, ignoreCase = true) }
                 if (!lyrics.synced) {
-                    Text(line.text, color = GxText, fontSize = 17.sp, lineHeight = 25.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp))
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp)) {
+                        Text(line.text, color = GxText, fontSize = 17.sp, lineHeight = 25.sp)
+                        if (trans != null) Text(trans, color = GxMuted, fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 1.dp))
+                    }
                 } else {
                     val now = index == active
-                    Text(
-                        line.text.ifEmpty { "♪" },
-                        color = if (now) GxLime else if (index < active) GxFaint else GxMuted,
-                        fontSize = 22.sp,
-                        lineHeight = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.fillMaxWidth()
+                    val wordText = if (now && line.words.isNotEmpty()) {
+                        buildAnnotatedString {
+                            val activeWord = line.words.indexOfLast { it.timeMs <= posMs }
+                            line.words.forEachIndexed { wi, w ->
+                                val color = when {
+                                    wi == activeWord -> GxLime
+                                    wi < activeWord -> GxText
+                                    else -> GxMuted
+                                }
+                                withStyle(SpanStyle(color = color)) { append(w.text) }
+                            }
+                        }
+                    } else null
+                    Column(
+                        Modifier.fillMaxWidth()
                             .clickable {
                                 player.seekTo((line.timeMs - state.lyricsOffset).coerceAtLeast(0))
                                 follow = true
                             }
                             .semantics { selected = now }
                             .padding(horizontal = 24.dp, vertical = 9.dp),
-                    )
+                    ) {
+                        if (wordText != null) {
+                            Text(wordText, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text(
+                                line.text.ifEmpty { "♪" },
+                                color = if (now) GxLime else if (index < active) GxFaint else GxMuted,
+                                fontSize = 22.sp,
+                                lineHeight = 30.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        if (trans != null) {
+                            Text(trans, color = GxMuted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
                 }
             }
             item {

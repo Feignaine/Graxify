@@ -34,6 +34,7 @@ from .jam_ui import JamPage, JamSession  # noqa: E402
 from .friends_ui import FriendsPage  # noqa: E402
 from .profile_ui import ProfilePage  # noqa: E402
 from .sleep import SleepButton, SleepTimer  # noqa: E402
+from .lyrics import LyricsButton  # noqa: E402
 from .offline_ui import OfflinePage  # noqa: E402
 from .account import Account, Backup  # noqa: E402
 from .foryou import HomePage, Listening, PlayLog, quality_badge  # noqa: E402
@@ -609,7 +610,7 @@ def register_discord_launch(app_id):
 
 # ───────────────────────────── Main window ─────────────────────────────
 
-class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, JamPage, YouTubePage, Gtk.ApplicationWindow):
+class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, FriendsPage, JamPage, YouTubePage, Gtk.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Graxify")
         self.app = app
@@ -1747,6 +1748,7 @@ class MainWindow(HomePage, SleepButton, OfflinePage, ProfilePage, FriendsPage, J
         self.eq_button.set_tooltip_text(t("equalizerTip"))
         self.eq_button.set_focus_on_click(False)
         self.eq_button.connect("clicked", self._eq_clicked)
+        right.pack_start(self.make_lyrics_button(), False, False, 0)
         right.pack_start(self.make_sleep_button(), False, False, 0)
         right.pack_start(self.eq_button, False, False, 0)
         right.pack_start(Gtk.Image.new_from_icon_name("audio-volume-high-symbolic", Gtk.IconSize.BUTTON), False, False, 4)

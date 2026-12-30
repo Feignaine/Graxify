@@ -7,7 +7,9 @@ import java.nio.charset.CodingErrorAction
 
 // Reading lyrics from text (.lrc) and from the tags of music files. Plain Kotlin, so it can be unit tested.
 
-data class LyricLine(val timeMs: Long, val text: String)
+data class LyricWord(val timeMs: Long, val text: String)
+
+data class LyricLine(val timeMs: Long, val text: String, val words: List<LyricWord> = emptyList())
 
 /** [synced]: every line has a time. Otherwise the times are all 0 and the lines are plain text. */
 data class Lyrics(val lines: List<LyricLine>, val synced: Boolean) {
@@ -25,8 +27,31 @@ data class Lyrics(val lines: List<LyricLine>, val synced: Boolean) {
 
 object Lrc {
     private val stamp = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
-    private val wordStamp = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
+    private val wordStamp = Regex("""<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>""")
     private val header = Regex("""^\[(ar|ti|al|au|by|re|ve|length|offset|la|id|tool|#)\s*:(.*)]$""", RegexOption.IGNORE_CASE)
+
+    private fun parseTime(minutes: String, seconds: String, fraction: String): Long =
+        minutes.toLong() * 60_000 + seconds.toLong() * 1000 + (if (fraction.isEmpty()) 0L else fraction.padEnd(3, '0').toLong())
+
+    private fun parseWords(raw: String, lineTimeMs: Long, offset: Long): List<LyricWord> {
+        val matches = wordStamp.findAll(raw).toList()
+        if (matches.isEmpty()) return emptyList()
+        val out = ArrayList<LyricWord>(matches.size + 1)
+        if (matches.first().range.first > 0) {
+            val lead = raw.substring(0, matches.first().range.first)
+            if (lead.isNotBlank()) out += LyricWord((lineTimeMs - offset).coerceAtLeast(0), lead)
+        }
+        for (i in matches.indices) {
+            val m = matches[i]
+            val (mm, ss, ff) = m.destructured
+            val t = (parseTime(mm, ss, ff) - offset).coerceAtLeast(0)
+            val start = m.range.last + 1
+            val end = if (i + 1 < matches.size) matches[i + 1].range.first else raw.length
+            val piece = raw.substring(start, end)
+            if (piece.isNotEmpty()) out += LyricWord(t, piece)
+        }
+        return out
+    }
 
     /** LRC when the text has time stamps, otherwise plain lyrics; null when there is nothing to show. */
     fun parse(text: String): Lyrics? {
@@ -46,11 +71,13 @@ object Lrc {
             while (true) {
                 val match = stamp.matchAt(rest, 0) ?: break
                 val (minutes, seconds, fraction) = match.destructured
-                times += minutes.toLong() * 60_000 + seconds.toLong() * 1000 + (if (fraction.isEmpty()) 0L else fraction.padEnd(3, '0').toLong())
+                times += parseTime(minutes, seconds, fraction)
                 rest = rest.substring(match.range.last + 1).trimStart()
             }
             val words = rest.replace(wordStamp, "").replace(Regex(" {2,}"), " ").trim()
-            if (times.isEmpty()) plain += words else times.forEach { timed += LyricLine(it, words) }
+            if (times.isEmpty()) plain += words else times.forEach {
+                timed += LyricLine(it, words, parseWords(rest, it, offset))
+            }
         }
         if (timed.any { it.text.isNotEmpty() }) {
             // A positive [offset:] means the lyrics should come earlier.

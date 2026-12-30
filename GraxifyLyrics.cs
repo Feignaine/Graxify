@@ -18,10 +18,17 @@ using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
+internal sealed class LyricWord
+{
+    public double Time;   // seconds
+    public string Text;
+}
+
 internal sealed class LyricLine
 {
     public double Time;   // seconds; -1 for lyrics without times
     public string Text;
+    public List<LyricWord> Words = new List<LyricWord>();
 }
 
 internal sealed class Lyrics
@@ -31,10 +38,44 @@ internal sealed class Lyrics
     public string Source = "";   // "file", "tags", "lrclib", "chosen"
 
     private static readonly Regex TimeTag = new Regex(@"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]");
-    private static readonly Regex WordTag = new Regex(@"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>");
+    private static readonly Regex WordTag = new Regex(@"<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>");
     private static readonly Regex InfoTag = new Regex(@"^\[(ar|ti|al|au|by|re|ve|length|offset|la|id|#)\s*:.*\]$", RegexOptions.IgnoreCase);
 
-    // Timed LRC ("[01:02.50] words"), or plain lines. Null when there is nothing to show.
+    private static double ParseStamp(Match match)
+    {
+        double seconds = Int32.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) * 60
+            + Int32.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+        if (match.Groups[3].Success)
+        {
+            string fraction = match.Groups[3].Value;
+            seconds += Int32.Parse(fraction, CultureInfo.InvariantCulture) / Math.Pow(10, fraction.Length);
+        }
+        return seconds;
+    }
+
+    private static List<LyricWord> ParseWords(string rawWithoutLineTags, double lineTime, double offset)
+    {
+        List<LyricWord> words = new List<LyricWord>();
+        MatchCollection matches = WordTag.Matches(rawWithoutLineTags);
+        if (matches.Count == 0) return words;
+        if (matches[0].Index > 0)
+        {
+            string lead = rawWithoutLineTags.Substring(0, matches[0].Index);
+            if (!String.IsNullOrWhiteSpace(lead))
+                words.Add(new LyricWord { Time = Math.Max(0, lineTime), Text = lead });
+        }
+        for (int i = 0; i < matches.Count; i++)
+        {
+            int start = matches[i].Index + matches[i].Length;
+            int end = i + 1 < matches.Count ? matches[i + 1].Index : rawWithoutLineTags.Length;
+            string piece = rawWithoutLineTags.Substring(start, end - start);
+            if (piece.Length > 0)
+                words.Add(new LyricWord { Time = Math.Max(0, ParseStamp(matches[i]) - offset), Text = piece });
+        }
+        return words;
+    }
+
+    // Timed LRC ("[01:02.50] words" or enhanced "<01:02.50>word"), or plain lines. Null when there is nothing to show.
     public static Lyrics Parse(string text)
     {
         if (String.IsNullOrWhiteSpace(text)) return null;
@@ -49,17 +90,17 @@ internal sealed class Lyrics
             MatchCollection times = TimeTag.Matches(line);
             if (times.Count > 0 && times[0].Index == 0)
             {
-                string words = WordTag.Replace(TimeTag.Replace(line, ""), "").Trim();
+                string withoutLineTags = TimeTag.Replace(line, "").Trim();
+                string words = WordTag.Replace(withoutLineTags, "").Trim();
                 foreach (Match time in times)
                 {
-                    double seconds = Int32.Parse(time.Groups[1].Value, CultureInfo.InvariantCulture) * 60
-                        + Int32.Parse(time.Groups[2].Value, CultureInfo.InvariantCulture);
-                    if (time.Groups[3].Success)
+                    double lineTime = Math.Max(0, ParseStamp(time) - offset);
+                    lyrics.Lines.Add(new LyricLine
                     {
-                        string fraction = time.Groups[3].Value;
-                        seconds += Int32.Parse(fraction, CultureInfo.InvariantCulture) / Math.Pow(10, fraction.Length);
-                    }
-                    lyrics.Lines.Add(new LyricLine { Time = Math.Max(0, seconds - offset), Text = words });
+                        Time = lineTime,
+                        Text = words,
+                        Words = ParseWords(withoutLineTags, lineTime, offset)
+                    });
                 }
             }
             else if (!InfoTag.IsMatch(line))
@@ -165,6 +206,55 @@ internal static class LyricsFinder
         {
             if (Math.Abs(seconds) < 0.001) data.Remove("offset");
             else data["offset"] = Math.Round(seconds, 2);
+        });
+    }
+
+    public static List<string> LoadTranslation(Track track, string lang)
+    {
+        object raw;
+        if (!Saved(KeyOf(track)).TryGetValue("trans_" + lang, out raw)) return null;
+        object[] arr = raw as object[];
+        if (arr == null) return null;
+        return arr.Select(x => x as string ?? "").ToList();
+    }
+
+    public static void SaveTranslation(Track track, string lang, List<string> lines)
+    {
+        Save(KeyOf(track), delegate(Dictionary<string, object> data)
+        {
+            data["trans_" + lang] = lines;
+        });
+    }
+
+    public static SongMeaning LoadMeaning(Track track)
+    {
+        object raw;
+        if (!Saved(KeyOf(track)).TryGetValue("meaning", out raw)) return null;
+        Dictionary<string, object> map = raw as Dictionary<string, object>;
+        if (map == null) return null;
+        return new SongMeaning
+        {
+            Title = Web.Text(map, "title"),
+            Artist = Web.Text(map, "artist"),
+            Description = Web.Text(map, "description"),
+            Url = Web.Text(map, "url"),
+            ReleaseDate = Web.Text(map, "releaseDate")
+        };
+    }
+
+    public static void SaveMeaning(Track track, SongMeaning meaning)
+    {
+        if (meaning == null) return;
+        Save(KeyOf(track), delegate(Dictionary<string, object> data)
+        {
+            data["meaning"] = new Dictionary<string, object>
+            {
+                { "title", meaning.Title ?? "" },
+                { "artist", meaning.Artist ?? "" },
+                { "description", meaning.Description ?? "" },
+                { "url", meaning.Url ?? "" },
+                { "releaseDate", meaning.ReleaseDate ?? "" }
+            };
         });
     }
 
@@ -368,7 +458,16 @@ internal static class LyricsTexts
         { "lyricsSourcelrclib", "From lrclib.net" }, { "lyricsSourcechosen", "From the file you chose" },
         { "lyricsOpenFilter", "Lyrics (*.lrc;*.txt)|*.lrc;*.txt" }, { "lyricsChooseFailed", "That file has no lyrics in it." },
         { "settingsLyricsOnline", "Find lyrics online" },
-        { "lyricsOnlineTip", "When a song has no .lrc file or lyrics in its tags, they are looked up on lrclib.net (only the title, artist, album and length are sent)." }
+        { "lyricsOnlineTip", "When a song has no .lrc file or lyrics in its tags, they are looked up on lrclib.net (only the title, artist, album and length are sent)." },
+        { "lyricsTranslate", "Translate" }, { "lyricsTranslating", "Translating…" },
+        { "lyricsTranslateFailed", "Could not translate lyrics." },
+        { "lyricsMeaning", "Meaning" }, { "lyricsMeaningLoading", "Loading song meaning from Genius…" },
+        { "lyricsMeaningNone", "No song meaning found on Genius." }, { "lyricsMeaningSource", "From Genius" },
+        { "lyricsOpenGenius", "Open on Genius" },
+        { "settingsAmbiguousBlack", "AMOLED black background" },
+        { "settingsAmbiguousBlackTip", "Use a pure black (#000000) background for the player and lyrics overlay." },
+        { "settingsImmersiveLook", "Immersive player look" },
+        { "settingsImmersiveLookTip", "Boost the blurred album artwork backdrop behind the full-screen player." }
     };
 
     private static readonly Dictionary<string, string> Indonesian = new Dictionary<string, string>
@@ -385,13 +484,127 @@ internal static class LyricsTexts
         { "lyricsSourcelrclib", "Dari lrclib.net" }, { "lyricsSourcechosen", "Dari file yang kamu pilih" },
         { "lyricsOpenFilter", "Lirik (*.lrc;*.txt)|*.lrc;*.txt" }, { "lyricsChooseFailed", "File itu tidak berisi lirik." },
         { "settingsLyricsOnline", "Cari lirik online" },
-        { "lyricsOnlineTip", "Kalau lagu tidak punya file .lrc atau lirik di tagnya, lirik dicari di lrclib.net (yang dikirim hanya judul, artis, album, dan durasi)." }
+        { "lyricsOnlineTip", "Kalau lagu tidak punya file .lrc atau lirik di tagnya, lirik dicari di lrclib.net (yang dikirim hanya judul, artis, album, dan durasi)." },
+        { "lyricsTranslate", "Terjemahkan" }, { "lyricsTranslating", "Menerjemahkan…" },
+        { "lyricsTranslateFailed", "Gagal menerjemahkan lirik." },
+        { "lyricsMeaning", "Arti lagu" }, { "lyricsMeaningLoading", "Memuat arti lagu dari Genius…" },
+        { "lyricsMeaningNone", "Arti lagu tidak ditemukan di Genius." }, { "lyricsMeaningSource", "Dari Genius" },
+        { "lyricsOpenGenius", "Buka di Genius" },
+        { "settingsAmbiguousBlack", "Latar hitam AMOLED" },
+        { "settingsAmbiguousBlackTip", "Gunakan latar hitam murni (#000000) untuk pemutar dan tampilan lirik." },
+        { "settingsImmersiveLook", "Tampilan pemutar Immersive" },
+        { "settingsImmersiveLookTip", "Perkuat latar belakang sampul album blur di balik pemutar layar penuh." }
     };
 
     public static string Get(string language, string key)
     {
         string value;
         return (language == "en" ? English : Indonesian).TryGetValue(key, out value) ? value : key;
+    }
+}
+
+internal sealed class SongMeaning
+{
+    public string Title = "";
+    public string Artist = "";
+    public string Description = "";
+    public string Url = "";
+    public string ReleaseDate = "";
+}
+
+internal static class LyricsExtras
+{
+    public static List<string> Translate(List<string> lines, string targetLang)
+    {
+        if (lines == null || lines.Count == 0) return new List<string>();
+        List<string> output = new List<string>(new string[lines.Count]);
+        int index = 0;
+        while (index < lines.Count)
+        {
+            StringBuilder chunk = new StringBuilder();
+            int start = index;
+            while (index < lines.Count && (chunk.Length + lines[index].Length < 2400 || index == start))
+            {
+                if (chunk.Length > 0) chunk.Append('\n');
+                chunk.Append(lines[index].Replace('\n', ' '));
+                index++;
+            }
+            string url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl="
+                + Uri.EscapeDataString(targetLang) + "&dt=t&q=" + Uri.EscapeDataString(chunk.ToString());
+            string raw = Encoding.UTF8.GetString(Web.GetBytes(url, 12000, 2 * 1024 * 1024));
+            object parsed = Web.ParseJson(raw);
+            object[] top = parsed as object[];
+            StringBuilder joined = new StringBuilder();
+            if (top != null && top.Length > 0)
+            {
+                object[] segments = top[0] as object[];
+                if (segments != null)
+                {
+                    foreach (object seg in segments)
+                    {
+                        object[] pair = seg as object[];
+                        if (pair != null && pair.Length > 0 && pair[0] is string) joined.Append((string)pair[0]);
+                    }
+                }
+            }
+            string[] split = joined.ToString().Replace("\r\n", "\n").Split('\n');
+            int count = index - start;
+            for (int i = 0; i < count; i++)
+                output[start + i] = i < split.Length ? split[i].Trim() : "";
+        }
+        return output;
+    }
+
+    public static SongMeaning FindGeniusMeaning(string title, string artist)
+    {
+        if (String.IsNullOrWhiteSpace(title)) return null;
+        string cleanTitle = Regex.Replace(title, @"\s*[(\[](feat|ft|with|remaster|live|official|lyric|audio|explicit|from)[^)\]]*[)\]]", "", RegexOptions.IgnoreCase).Trim();
+        string firstArtist = Regex.Split(artist ?? "", @"\s*[;/]\s*|,\s+|\s+(?:feat\.?|ft\.?|&|x)\s+", RegexOptions.IgnoreCase)[0].Trim();
+        string query = (firstArtist + " " + cleanTitle).Trim();
+        string searchUrl = "https://genius.com/api/search/multi?q=" + Uri.EscapeDataString(query);
+        object searchJson = Web.ParseJson(Encoding.UTF8.GetString(Web.GetBytes(searchUrl, 12000, 4 * 1024 * 1024)));
+        Dictionary<string, object> root = searchJson as Dictionary<string, object>;
+        if (root == null || !root.ContainsKey("response")) return null;
+        Dictionary<string, object> resp = root["response"] as Dictionary<string, object>;
+        object[] sections = resp != null && resp.ContainsKey("sections") ? resp["sections"] as object[] : null;
+        if (sections == null) return null;
+        Dictionary<string, object> best = null;
+        foreach (object secObj in sections)
+        {
+            Dictionary<string, object> sec = secObj as Dictionary<string, object>;
+            if (sec == null || Web.Text(sec, "type") != "song") continue;
+            object[] hits = sec.ContainsKey("hits") ? sec["hits"] as object[] : null;
+            if (hits == null) continue;
+            foreach (object hitObj in hits)
+            {
+                Dictionary<string, object> hit = hitObj as Dictionary<string, object>;
+                Dictionary<string, object> result = hit != null && hit.ContainsKey("result") ? hit["result"] as Dictionary<string, object> : null;
+                if (result == null) continue;
+                best = result;
+                break;
+            }
+            if (best != null) break;
+        }
+        if (best == null) return null;
+        int songId = (int)Web.Number(best, "id", 0);
+        if (songId <= 0) return null;
+        string songUrl = "https://genius.com/api/songs/" + songId + "?text_format=plain";
+        object songJson = Web.ParseJson(Encoding.UTF8.GetString(Web.GetBytes(songUrl, 12000, 4 * 1024 * 1024)));
+        Dictionary<string, object> songRoot = songJson as Dictionary<string, object>;
+        Dictionary<string, object> songResp = songRoot != null && songRoot.ContainsKey("response") ? songRoot["response"] as Dictionary<string, object> : null;
+        Dictionary<string, object> song = songResp != null && songResp.ContainsKey("song") ? songResp["song"] as Dictionary<string, object> : null;
+        if (song == null) return null;
+        Dictionary<string, object> descObj = song.ContainsKey("description") ? song["description"] as Dictionary<string, object> : null;
+        string description = descObj != null ? (Web.Text(descObj, "plain") ?? "").Trim() : "";
+        if (description == "?") description = "";
+        return new SongMeaning
+        {
+            Title = Web.Text(song, "title") ?? title,
+            Artist = Web.Text(song, "artist_names") ?? artist,
+            Description = description,
+            Url = Web.Text(song, "url") ?? "",
+            ReleaseDate = Web.Text(song, "release_date_for_display") ?? ""
+        };
     }
 }
 
@@ -411,6 +624,19 @@ internal sealed partial class PlayerWindow
     private DateTime lyricsUserScroll = DateTime.MinValue;
     private bool lyricsOnline = true;
     private int lyricsRequest;
+    private bool lyricsShowTranslation;
+    private List<string> lyricsTranslation;
+    private string lyricsTranslationLang = "";
+    private bool lyricsTranslationLoading;
+    private int lyricsTranslationRequest;
+    private bool lyricsShowMeaning;
+    private SongMeaning lyricsMeaning;
+    private bool lyricsMeaningLoading;
+    private int lyricsMeaningRequest;
+    private Button lyricsTranslateButton, lyricsMeaningButton;
+    private ScrollViewer lyricsMeaningScroller;
+    private StackPanel lyricsMeaningPanel;
+    private int lyricsCurrentWord = -2;
 
     private bool IsLyricsOpen { get { return lyricsLayer != null && lyricsLayer.Visibility == Visibility.Visible; } }
 
@@ -433,7 +659,9 @@ internal sealed partial class PlayerWindow
         lyricsBackdrop = new Image { Stretch = Stretch.UniformToFill, Opacity = 0.28, Effect = new BlurEffect { Radius = 70, KernelType = KernelType.Gaussian } };
         lyricsBackdrop.Margin = new Thickness(-80);
         lyricsLayer.Children.Add(lyricsBackdrop);
-        lyricsLayer.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(0x60, 0x11, 0x0E, 0x1B), Color.FromArgb(0xE8, 0x11, 0x0E, 0x1B), 90) });
+        lyricsScrim = new Border { Background = new LinearGradientBrush(Color.FromArgb(0x60, 0x11, 0x0E, 0x1B), Color.FromArgb(0xE8, 0x11, 0x0E, 0x1B), 90) };
+        lyricsLayer.Children.Add(lyricsScrim);
+        ApplyAppearanceMode();
 
         Grid split = new Grid();
         fullSideColumn = new ColumnDefinition { Width = new GridLength(440) };
@@ -462,12 +690,19 @@ internal sealed partial class PlayerWindow
         heading.Tag = "lyricsHeading";
         names.Children.Add(heading);
         header.Children.Add(names);
+        StackPanel headerActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top };
+        Grid.SetColumn(headerActions, 1);
+        header.Children.Add(headerActions);
+        lyricsTranslateButton = LyricsTool("lyricsTranslate", delegate { ToggleLyricsTranslation(); });
+        lyricsMeaningButton = LyricsTool("lyricsMeaning", delegate { ToggleLyricsMeaning(); });
+        headerActions.Children.Add(lyricsTranslateButton);
+        headerActions.Children.Add(lyricsMeaningButton);
         Button close = MakeButton(TL("lyricsClose"), "Transparent", "#B0ADB9", new Thickness(12, 6, 12, 6));
         close.FontSize = 15;
-        close.VerticalAlignment = VerticalAlignment.Top;
+        close.Margin = new Thickness(6, 0, 0, 0);
+        close.VerticalAlignment = VerticalAlignment.Center;
         close.Click += delegate { ToggleLyrics(); };
-        Grid.SetColumn(close, 1);
-        header.Children.Add(close);
+        headerActions.Children.Add(close);
 
         lyricsScroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Hidden, Focusable = false };
         // Lines fade out at the top and bottom edges instead of being cut off.
@@ -491,6 +726,12 @@ internal sealed partial class PlayerWindow
         lyricsMessage.MaxWidth = 460;
         Grid.SetRow(lyricsMessage, 1);
         layout.Children.Add(lyricsMessage);
+
+        lyricsMeaningScroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Focusable = false };
+        lyricsMeaningPanel = new StackPanel { Margin = new Thickness(0, 12, 12, 24), MaxWidth = 640, HorizontalAlignment = HorizontalAlignment.Left };
+        lyricsMeaningScroller.Content = lyricsMeaningPanel;
+        Grid.SetRow(lyricsMeaningScroller, 1);
+        layout.Children.Add(lyricsMeaningScroller);
 
         Grid footer = new Grid { Margin = new Thickness(0, 8, 0, 0) };
         footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -657,6 +898,16 @@ internal sealed partial class PlayerWindow
         lyrics = null;
         lyricsLines.Children.Clear();
         lyricsCurrent = -2;
+        lyricsCurrentWord = -2;
+        lyricsTranslation = null;
+        lyricsTranslationLang = "";
+        lyricsTranslationLoading = false;
+        lyricsTranslationRequest++;
+        lyricsMeaning = null;
+        lyricsMeaningLoading = false;
+        lyricsMeaningRequest++;
+        if (lyricsShowMeaning) { lyricsShowMeaning = false; UpdateLyricsModeVisibility(); }
+        UpdateLyricsExtraButtons();
         lyricsTitle.Text = track == null ? "" : track.Title;
         lyricsArtist.Text = track == null ? "" : track.Artist;
         lyricsSource.Text = "";
@@ -686,7 +937,11 @@ internal sealed partial class PlayerWindow
                 lyricsOffset = found.Item2;
                 UpdateLyricsOffsetText();
                 if (found.Item1 == null) ShowLyricsMessage(TL("lyricsNone") + "\n\n" + TL("lyricsNoneHint"));
-                else ShowLyrics(found.Item1);
+                else
+                {
+                    ShowLyrics(found.Item1);
+                    if (lyricsShowTranslation) LoadLyricsTranslation();
+                }
             },
             delegate(Exception error)
             {
@@ -722,22 +977,25 @@ internal sealed partial class PlayerWindow
         lyricsMessage.Visibility = Visibility.Collapsed;
         lyricsLines.Children.Clear();
         lyricsCurrent = -2;
+        lyricsCurrentWord = -2;
+        bool showTrans = lyricsShowTranslation && lyricsTranslation != null && lyricsTranslationLang == language && lyricsTranslation.Count == found.Lines.Count;
         // Room above and below, so the first and last lines can sit in the middle too.
         lyricsLines.Children.Add(new Border { Height = Math.Max(40, lyricsScroller.ActualHeight / 2 - 30) });
-        foreach (LyricLine line in found.Lines)
+        for (int i = 0; i < found.Lines.Count; i++)
         {
+            LyricLine line = found.Lines[i];
+            StackPanel container = new StackPanel { Margin = new Thickness(0, found.Synced ? 9 : 4, 0, found.Synced ? 9 : 4), Tag = line };
             TextBlock text = MakeText(line.Text.Length == 0 ? "♪" : line.Text, found.Synced ? 24 : 19,
                 found.Synced ? "#62606A" : "#CAC9D1", found.Synced ? FontWeights.Bold : FontWeights.Normal);
             text.TextWrapping = TextWrapping.Wrap;
-            text.Margin = new Thickness(0, found.Synced ? 9 : 4, 0, found.Synced ? 9 : 4);
             text.Tag = line;
             if (found.Synced)
             {
-                text.Cursor = Cursors.Hand;
-                text.PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs args)
+                container.Cursor = Cursors.Hand;
+                container.PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs args)
                 {
                     if (args.ChangedButton != MouseButton.Left) return;
-                    LyricLine clicked = (LyricLine)((TextBlock)sender).Tag;
+                    LyricLine clicked = (LyricLine)((FrameworkElement)sender).Tag;
                     if (engine.IsActive && LyricsMatchCurrentTrack())
                     {
                         double target = Math.Max(0, clicked.Time - lyricsOffset);
@@ -754,31 +1012,83 @@ internal sealed partial class PlayerWindow
                     }
                 };
             }
-            lyricsLines.Children.Add(text);
+            container.Children.Add(text);
+            if (showTrans && !String.IsNullOrWhiteSpace(lyricsTranslation[i]) && !String.Equals(lyricsTranslation[i].Trim(), line.Text.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                TextBlock trans = MakeText(lyricsTranslation[i], found.Synced ? 14.5 : 13.5, "#8E8A9E", FontWeights.Normal);
+                trans.TextWrapping = TextWrapping.Wrap;
+                trans.Margin = new Thickness(0, 2, 0, 0);
+                container.Children.Add(trans);
+            }
+            lyricsLines.Children.Add(container);
         }
         lyricsLines.Children.Add(new Border { Height = Math.Max(40, lyricsScroller.ActualHeight / 2) });
         string source = TL("lyricsSource" + found.Source);
         lyricsSource.Text = (source.StartsWith("lyricsSource") ? "" : source) + (found.Synced ? "" : (source.StartsWith("lyricsSource") ? "" : " · ") + TL("lyricsPlain"));
         lyricsScroller.ScrollToVerticalOffset(0);
+        UpdateLyricsModeVisibility();
+        UpdateLyricsExtraButtons();
     }
 
     private void TickLyrics()
     {
         if (!IsLyricsOpen) return;
         if (lyricsBackdrop.Source != coverImage.Source) lyricsBackdrop.Source = coverImage.Visibility == Visibility.Visible ? coverImage.Source : null;
+        if (lyricsShowMeaning) return;
         if (lyrics == null || !lyrics.Synced || !LyricsMatchCurrentTrack()) return;
         // A little ahead, so a line lights up as it starts to be sung rather than just after.
         double position = engine.Position.TotalSeconds + lyricsOffset + 0.15;
         int index = lyrics.LineAt(position);
+        int activeWord = -1;
+        if (index >= 0 && index < lyrics.Lines.Count && lyrics.Lines[index].Words.Count > 0)
+        {
+            List<LyricWord> ws = lyrics.Lines[index].Words;
+            for (int w = 0; w < ws.Count; w++)
+                if (ws[w].Time <= position) activeWord = w;
+        }
         if (index != lyricsCurrent)
         {
             for (int i = 1; i < lyricsLines.Children.Count - 1; i++)
             {
-                TextBlock text = (TextBlock)lyricsLines.Children[i];
+                StackPanel container = lyricsLines.Children[i] as StackPanel;
+                if (container == null || container.Children.Count == 0) continue;
+                TextBlock text = container.Children[0] as TextBlock;
+                if (text == null) continue;
                 int line = i - 1;
+                if (line != index && text.Inlines.Count > 1)
+                {
+                    text.Inlines.Clear();
+                    text.Text = lyrics.Lines[line].Text.Length == 0 ? "♪" : lyrics.Lines[line].Text;
+                }
                 text.Foreground = MakeBrush(line == index ? "#F5F4FB" : line < index ? "#807D8A" : "#62606A");
             }
             lyricsCurrent = index;
+            lyricsCurrentWord = -2;
+        }
+        if (index >= 0 && index < lyrics.Lines.Count && lyrics.Lines[index].Words.Count > 0 && activeWord != lyricsCurrentWord)
+        {
+            StackPanel container = lyricsLines.Children[index + 1] as StackPanel;
+            if (container != null && container.Children.Count > 0)
+            {
+                TextBlock text = container.Children[0] as TextBlock;
+                if (text != null)
+                {
+                    text.Inlines.Clear();
+                    List<LyricWord> ws = lyrics.Lines[index].Words;
+                    for (int w = 0; w < ws.Count; w++)
+                    {
+                        System.Windows.Documents.Run run = new System.Windows.Documents.Run(ws[w].Text);
+                        if (w == activeWord)
+                            run.Foreground = MakeBrush("#C7BAFF");
+                        else if (w < activeWord)
+                            run.Foreground = MakeBrush("#F5F4FB");
+                        else
+                            run.Foreground = MakeBrush("#787488");
+                        text.Inlines.Add(run);
+                    }
+                }
+            }
+            lyricsCurrentWord = activeWord;
         }
         if ((DateTime.Now - lyricsUserScroll).TotalSeconds < 4) return;
         FrameworkElement target = index >= 0 ? (FrameworkElement)lyricsLines.Children[index + 1] : null;
@@ -791,6 +1101,188 @@ internal sealed partial class PlayerWindow
         goal = Math.Max(0, Math.Min(goal, lyricsScroller.ScrollableHeight));
         double now = lyricsScroller.VerticalOffset;
         if (Math.Abs(goal - now) > 0.5) lyricsScroller.ScrollToVerticalOffset(now + (goal - now) * 0.16);
+    }
+
+    private void UpdateLyricsModeVisibility()
+    {
+        if (lyricsScroller == null || lyricsMeaningScroller == null) return;
+        lyricsMeaningScroller.Visibility = lyricsShowMeaning ? Visibility.Visible : Visibility.Collapsed;
+        lyricsScroller.Visibility = lyricsShowMeaning ? Visibility.Collapsed : Visibility.Visible;
+        if (lyricsShowMeaning) lyricsMessage.Visibility = Visibility.Collapsed;
+        else if (lyrics == null) lyricsMessage.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateLyricsExtraButtons()
+    {
+        if (lyricsTranslateButton != null) SetToggleColor(lyricsTranslateButton, lyricsShowTranslation);
+        if (lyricsMeaningButton != null) SetToggleColor(lyricsMeaningButton, lyricsShowMeaning);
+    }
+
+    private void ToggleLyricsTranslation()
+    {
+        lyricsShowTranslation = !lyricsShowTranslation;
+        if (lyricsShowMeaning && lyricsShowTranslation)
+        {
+            lyricsShowMeaning = false;
+            UpdateLyricsModeVisibility();
+        }
+        UpdateLyricsExtraButtons();
+        if (!lyricsShowTranslation)
+        {
+            if (lyrics != null) ShowLyrics(lyrics);
+            return;
+        }
+        LoadLyricsTranslation();
+    }
+
+    private void LoadLyricsTranslation()
+    {
+        Track track = lyricsTrack;
+        Lyrics current = lyrics;
+        if (track == null || current == null || current.Lines.Count == 0) return;
+        string targetLang = language == "id" ? "id" : "en";
+        if (lyricsTranslation != null && lyricsTranslationLang == targetLang && lyricsTranslation.Count == current.Lines.Count)
+        {
+            ShowLyrics(current);
+            return;
+        }
+        if (lyricsTranslationLoading) return;
+        lyricsTranslationLoading = true;
+        int req = ++lyricsTranslationRequest;
+        lyricsSource.Text = TL("lyricsTranslating");
+        List<string> linesToTranslate = current.Lines.Select(l => l.Text).ToList();
+        RunInBackground(delegate
+            {
+                List<string> cached = LyricsFinder.LoadTranslation(track, targetLang);
+                if (cached != null && cached.Count == linesToTranslate.Count) return cached;
+                List<string> translated = LyricsExtras.Translate(linesToTranslate, targetLang);
+                if (translated != null && translated.Count == linesToTranslate.Count)
+                    LyricsFinder.SaveTranslation(track, targetLang, translated);
+                return translated;
+            },
+            delegate(List<string> translated)
+            {
+                if (req != lyricsTranslationRequest) return;
+                lyricsTranslationLoading = false;
+                if (translated != null && translated.Count == current.Lines.Count)
+                {
+                    lyricsTranslation = translated;
+                    lyricsTranslationLang = targetLang;
+                    if (lyricsShowTranslation) ShowLyrics(current);
+                }
+                else
+                {
+                    lyricsSource.Text = TL("lyricsTranslateFailed");
+                }
+            },
+            delegate(Exception error)
+            {
+                if (req != lyricsTranslationRequest) return;
+                lyricsTranslationLoading = false;
+                lyricsShowTranslation = false;
+                UpdateLyricsExtraButtons();
+                lyricsSource.Text = TL("lyricsTranslateFailed");
+            });
+    }
+
+    private void ToggleLyricsMeaning()
+    {
+        lyricsShowMeaning = !lyricsShowMeaning;
+        UpdateLyricsModeVisibility();
+        UpdateLyricsExtraButtons();
+        if (!lyricsShowMeaning) return;
+        RenderLyricsMeaning();
+    }
+
+    private void RenderLyricsMeaning()
+    {
+        lyricsMeaningPanel.Children.Clear();
+        Track track = lyricsTrack ?? currentTrack;
+        if (track == null)
+        {
+            lyricsMeaningPanel.Children.Add(MakeText(TL("lyricsNothing"), 14, "#8E8C97", null));
+            return;
+        }
+        if (lyricsMeaning != null)
+        {
+            ShowMeaningData(lyricsMeaning);
+            return;
+        }
+        if (lyricsMeaningLoading)
+        {
+            lyricsMeaningPanel.Children.Add(MakeText(TL("lyricsMeaningLoading"), 14, "#8E8C97", null));
+            return;
+        }
+        lyricsMeaningLoading = true;
+        int req = ++lyricsMeaningRequest;
+        lyricsMeaningPanel.Children.Add(MakeText(TL("lyricsMeaningLoading"), 14, "#8E8C97", null));
+        RunInBackground(delegate
+            {
+                SongMeaning cached = LyricsFinder.LoadMeaning(track);
+                if (cached != null && !String.IsNullOrWhiteSpace(cached.Url)) return cached;
+                SongMeaning fetched = LyricsExtras.FindGeniusMeaning(track.Title, track.ArtistMissing ? "" : track.Artist);
+                if (fetched != null) LyricsFinder.SaveMeaning(track, fetched);
+                return fetched;
+            },
+            delegate(SongMeaning found)
+            {
+                if (req != lyricsMeaningRequest) return;
+                lyricsMeaningLoading = false;
+                lyricsMeaning = found;
+                if (lyricsShowMeaning) ShowMeaningData(found);
+            },
+            delegate(Exception error)
+            {
+                if (req != lyricsMeaningRequest) return;
+                lyricsMeaningLoading = false;
+                if (lyricsShowMeaning) ShowMeaningData(null);
+            });
+    }
+
+    private void ShowMeaningData(SongMeaning found)
+    {
+        lyricsMeaningPanel.Children.Clear();
+        if (found == null)
+        {
+            lyricsMeaningPanel.Children.Add(MakeText(TL("lyricsMeaningNone"), 15, "#CAC9D1", null));
+            return;
+        }
+        TextBlock title = MakeText(found.Title, 22, "#F5F4FB", FontWeights.Bold);
+        title.TextWrapping = TextWrapping.Wrap;
+        lyricsMeaningPanel.Children.Add(title);
+        string meta = found.Artist + (String.IsNullOrWhiteSpace(found.ReleaseDate) ? "" : " · " + found.ReleaseDate);
+        TextBlock artist = MakeText(meta, 13, "#9A8CD8", null);
+        artist.Margin = new Thickness(0, 4, 0, 14);
+        lyricsMeaningPanel.Children.Add(artist);
+        if (!String.IsNullOrWhiteSpace(found.Description))
+        {
+            TextBlock body = MakeText(found.Description, 15, "#D9D6E6", null);
+            body.TextWrapping = TextWrapping.Wrap;
+            body.LineHeight = 24;
+            lyricsMeaningPanel.Children.Add(body);
+        }
+        else
+        {
+            lyricsMeaningPanel.Children.Add(MakeText(TL("lyricsMeaningNone"), 14, "#8E8C97", null));
+        }
+        StackPanel footer = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) };
+        TextBlock src = MakeText(TL("lyricsMeaningSource"), 11.5, "#73717D", null);
+        src.VerticalAlignment = VerticalAlignment.Center;
+        footer.Children.Add(src);
+        if (!String.IsNullOrWhiteSpace(found.Url))
+        {
+            Button open = MakeButton(TL("lyricsOpenGenius"), "#22FFFFFF", "#E9E9EC", new Thickness(12, 6, 12, 6));
+            open.FontSize = 11.5;
+            open.Margin = new Thickness(12, 0, 0, 0);
+            string url = found.Url;
+            open.Click += delegate
+            {
+                try { System.Diagnostics.Process.Start(url); }
+                catch (Exception) { }
+            };
+            footer.Children.Add(open);
+        }
+        lyricsMeaningPanel.Children.Add(footer);
     }
 
     private void ShiftLyrics(double seconds)
@@ -864,11 +1356,46 @@ internal sealed partial class PlayerWindow
         }
     }
 
+    private Border lyricsScrim;
+    private bool amoledBlack;
+    private bool immersiveLook = true;
+
+    private void ApplyAppearanceMode()
+    {
+        if (lyricsLayer != null)
+            lyricsLayer.Background = MakeBrush(amoledBlack ? "#000000" : "#131118");
+        if (lyricsBackdrop != null)
+            lyricsBackdrop.Opacity = immersiveLook ? 0.48 : 0.22;
+        if (lyricsScrim != null)
+        {
+            byte topAlpha = immersiveLook ? (byte)0x42 : (byte)0x78;
+            byte botAlpha = amoledBlack ? (byte)0xF0 : (byte)0xE8;
+            byte r = amoledBlack ? (byte)0x00 : (byte)0x11;
+            byte g = amoledBlack ? (byte)0x00 : (byte)0x0E;
+            byte b = amoledBlack ? (byte)0x00 : (byte)0x1B;
+            lyricsScrim.Background = new LinearGradientBrush(Color.FromArgb(topAlpha, r, g, b), Color.FromArgb(botAlpha, r, g, b), 90);
+        }
+    }
+
     private void AddLyricsSettings()
     {
         AddSettingsRow(TL("settingsLyricsOnline"), TL("lyricsOnlineTip"), MakeSwitch(lyricsOnline, delegate
         {
             lyricsOnline = !lyricsOnline;
+            RefreshSettings();
+            SaveState();
+        }));
+        AddSettingsRow(TL("settingsImmersiveLook"), TL("settingsImmersiveLookTip"), MakeSwitch(immersiveLook, delegate
+        {
+            immersiveLook = !immersiveLook;
+            ApplyAppearanceMode();
+            RefreshSettings();
+            SaveState();
+        }));
+        AddSettingsRow(TL("settingsAmbiguousBlack"), TL("settingsAmbiguousBlackTip"), MakeSwitch(amoledBlack, delegate
+        {
+            amoledBlack = !amoledBlack;
+            ApplyAppearanceMode();
             RefreshSettings();
             SaveState();
         }));

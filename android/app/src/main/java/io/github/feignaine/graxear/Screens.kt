@@ -124,7 +124,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -1045,12 +1049,27 @@ fun PlayerScreen(state: AppState) {
             delay(250)
         }
     }
-    Column(
-        Modifier.fillMaxSize()
-            .swipeToClose(onDown = { if (state.stack.last() == Screen.Player) state.back() }, onUp = { state.open(Screen.Lyrics) })
-            .background(GxBg).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    val immersive = state.store.playerLook == "immersive"
+    val artwork = player.metadata.artworkUri ?: item?.mediaMetadata?.artworkUri
+    Box(Modifier.fillMaxSize().background(GxBg)) {
+        if (immersive && artwork != null) {
+            Cover(artwork, Modifier.fillMaxSize().blur(56.dp).alpha(0.45f), 0.dp)
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.25f),
+                        0.55f to GxBg.copy(alpha = 0.72f),
+                        1.0f to GxBg.copy(alpha = 0.94f),
+                    ),
+                ),
+            )
+        }
+        Column(
+            Modifier.fillMaxSize()
+                .swipeToClose(onDown = { if (state.stack.last() == Screen.Player) state.back() }, onUp = { state.open(Screen.Lyrics) })
+                .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { state.back() }) { Icon(Icons.Filled.KeyboardArrowDown, contentDescription = tr("back"), tint = GxText) }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1266,6 +1285,7 @@ fun PlayerScreen(state: AppState) {
         }
         OutputLabel(state)
         Spacer(Modifier.height(16.dp))
+    }
     }
     if (storyDialog && song != null) {
         StoryVideoDialog(song) { storyDialog = false }
