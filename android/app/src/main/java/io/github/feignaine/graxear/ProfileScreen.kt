@@ -180,7 +180,7 @@ private fun OtherProfile(state: AppState, data: JSONObject) {
     val handle = data.optString("handle")
     val name = data.optString("name")
     val playlists = data.optJSONArray("playlists")?.let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it) } } ?: emptyList()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + LocalBarSpace.current)) {
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(handle, name, AccountApi.photoOf(data), 132.dp)
@@ -229,7 +229,7 @@ private fun OtherProfile(state: AppState, data: JSONObject) {
 @Composable
 private fun ShownPlaylist(state: AppState, data: JSONObject) {
     val songs = data.optJSONArray("songs")?.let { array -> (0 until array.length()).mapNotNull { array.optJSONObject(it) } } ?: emptyList()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp + LocalBarSpace.current)) {
         item {
             Text(data.optString("name"), color = GxText, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(trf("prBy", data.optJSONObject("owner")?.optString("handle") ?: "") + " · " + trf("songCount", songs.size), color = GxMuted, fontSize = 13.sp)
@@ -256,7 +256,7 @@ private fun ShownPlaylist(state: AppState, data: JSONObject) {
 @Composable
 private fun FollowList(state: AppState, view: AccountView) {
     val people = AccountApi.people(view.data.optJSONArray("users"))
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp + LocalBarSpace.current)) {
         item {
             Text(trf(if (view.kind == "followers") "prFollowersOf" else "prFollowingOf", view.handle), color = GxMuted, fontSize = 11.sp,
                 fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
@@ -264,7 +264,7 @@ private fun FollowList(state: AppState, view: AccountView) {
         }
         items(people, key = { it.handle }) { person ->
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(GxCard)
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).glassCard(16.dp)
                     .clickable { state.account.openProfile(person.handle) }.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

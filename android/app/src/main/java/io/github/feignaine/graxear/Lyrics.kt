@@ -534,7 +534,7 @@ private fun SongMeaningView(meaning: SongMeaning?, loading: Boolean) {
         Hint(tr("lyricsMeaningNone"))
         return
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp).padding(bottom = LocalBarSpace.current)) {
         Text(meaning.title, color = GxText, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         val meta = listOf(meaning.artist, meaning.releaseDate).filter { it.isNotBlank() }.joinToString(" · ")
         if (meta.isNotEmpty()) Text(meta, color = GxLime, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp, bottom = 14.dp))
@@ -585,7 +585,7 @@ private fun LyricsView(state: AppState, player: PlayerConnection, found: FoundLy
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val center = if (lyrics.synced) maxHeight * 0.38f else 12.dp
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = center, bottom = center + 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(top = center, bottom = center + 24.dp + LocalBarSpace.current)) {
             itemsIndexed(lyrics.lines) { index, line ->
                 val trans = translation?.getOrNull(index)?.takeIf { it.isNotBlank() && !it.equals(line.text, ignoreCase = true) }
                 if (!lyrics.synced) {

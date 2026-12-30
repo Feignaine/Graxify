@@ -158,7 +158,7 @@ internal sealed partial class PlayerWindow
             if (sleepAfter != null && currentTrack != sleepAfter) engine.Seek(TimeSpan.Zero);
             engine.Pause();
         }
-        playButton.Content = "▶";
+        playButton.Content = PlayerIcon("play", 22);
         SetStatus("paused", "");
         StopSleep();
         if (wasPlaying) ShowMessage(TS("sleepDone"));

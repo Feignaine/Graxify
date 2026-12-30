@@ -11,7 +11,7 @@ on:
       part:
         description: Which short test to run
         type: choice
-        options: [car, widget]
+        options: [car, widget, look]
         default: car
 
 jobs:
@@ -84,6 +84,7 @@ jobs:
               -metadata title="Cloud Song $i" -metadata artist="Cloud Artist" -metadata album_artist="Cloud Artist" \
               -metadata LYRICS="$(cat long.lrc)" -metadata album="Server Album" -metadata track=$i -metadata date=2024 "$album/0$i.flac"
           done
+          ffmpeg -loglevel error -f lavfi -i "gradients=s=600x600:c0=0xff5e3a:c1=0x2a1a6e:c2=0x18b5c4:n=3" -frames:v 1 "$album/cover.jpg"
           docker run -d --name navidrome -p 4533:4533 -v "$PWD/music:/music:ro" -e ND_LOGLEVEL=debug deluan/navidrome:latest
           for i in $(seq 1 60); do curl -sf http://localhost:4533/ping > /dev/null && break; sleep 1; done
           curl -sf -X POST -H 'Content-Type: application/json' \

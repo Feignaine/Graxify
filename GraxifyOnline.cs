@@ -1596,6 +1596,7 @@ internal sealed partial class PlayerWindow
             VerticalAlignment = VerticalAlignment.Center,
             Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 4, Opacity = 0.6, Color = Colors.Black }
         };
+        MakeGlassCard(card);
         serverLayer.Children.Add(card);
         StackPanel stack = new StackPanel();
         card.Child = stack;
@@ -1732,7 +1733,7 @@ internal sealed partial class PlayerWindow
         stationList.ItemTemplate = (DataTemplate)XamlReader.Parse(StationTemplate);
         ScrollViewer.SetCanContentScroll(stationList, true);
         VirtualizingStackPanel.SetVirtualizationMode(stationList, VirtualizationMode.Recycling);
-        Border box = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 6, 2, 6), Child = stationList };
+        Border box = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(4, 6, 2, 6), Child = stationList };
         Grid.SetRow(box, 1);
         radioPanel.Children.Add(box);
         stationList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(delegate(object sender, RoutedEventArgs args)

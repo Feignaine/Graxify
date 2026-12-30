@@ -3222,7 +3222,7 @@ internal static class Theme
       <Setter.Value>
         <ControlTemplate TargetType='Slider'>
           <Grid Background='Transparent' MinHeight='18'>
-            <Border Height='4' CornerRadius='2' Background='#35323F' VerticalAlignment='Center'/>
+            <Border Height='4' CornerRadius='2' Background='#30FFFFFF' VerticalAlignment='Center'/>
             <Track x:Name='PART_Track' VerticalAlignment='Center'>
               <Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge' Style='{StaticResource PlainRepeat}' Background='#AFA2EC' Height='4'/></Track.DecreaseRepeatButton>
               <Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' Style='{StaticResource PlainRepeat}' Background='Transparent' Height='18'/></Track.IncreaseRepeatButton>
@@ -3252,7 +3252,7 @@ internal static class Theme
       <Setter.Value>
         <ControlTemplate TargetType='Slider'>
           <Grid Background='Transparent' Width='26'>
-            <Border Width='4' CornerRadius='2' Background='#35323F' HorizontalAlignment='Center' Margin='0,6'/>
+            <Border Width='4' CornerRadius='2' Background='#30FFFFFF' HorizontalAlignment='Center' Margin='0,6'/>
             <Border Width='12' Height='1' Background='#5F5D67' HorizontalAlignment='Center' VerticalAlignment='Center'/>
             <Track x:Name='PART_Track' Orientation='Vertical'>
               <Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge' Style='{StaticResource PlainRepeat}' Background='Transparent'/></Track.DecreaseRepeatButton>
@@ -3284,7 +3284,7 @@ internal static class Theme
     <Setter Property='Template'>
       <Setter.Value>
         <ControlTemplate TargetType='ContextMenu'>
-          <Border Background='#211F29' BorderBrush='#363440' BorderThickness='1' CornerRadius='6' Padding='4' MinWidth='190'>
+          <Border Background='#F4232030' BorderBrush='#38FFFFFF' BorderThickness='1' CornerRadius='14' Padding='4' MinWidth='190'>
             <ItemsPresenter/>
           </Border>
         </ControlTemplate>
@@ -3300,13 +3300,13 @@ internal static class Theme
           <Grid>
             <Border x:Name='Row' Background='Transparent' CornerRadius='4' Padding='12,7,12,7'>
               <DockPanel>
-                <TextBlock x:Name='Arrow' DockPanel.Dock='Right' Text='&#x203A;' FontSize='15' Margin='14,-4,0,-3' Foreground='#9E9CA6' Visibility='Collapsed'/>
+                <TextBlock x:Name='Arrow' DockPanel.Dock='Right' Text='&#x203A;' FontSize='15' Margin='14,-4,0,-3' Foreground='#B4B1BE' Visibility='Collapsed'/>
                 <ContentPresenter ContentSource='Header' RecognizesAccessKey='True' Margin='0,0,16,0'/>
               </DockPanel>
             </Border>
             <Popup x:Name='PART_Popup' Placement='Right' HorizontalOffset='6' VerticalOffset='-5' AllowsTransparency='True' Focusable='False'
                    IsOpen='{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}'>
-              <Border Background='#211F29' BorderBrush='#363440' BorderThickness='1' CornerRadius='6' Padding='4' MinWidth='180'>
+              <Border Background='#F4232030' BorderBrush='#38FFFFFF' BorderThickness='1' CornerRadius='14' Padding='4' MinWidth='180'>
                 <StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/>
               </Border>
             </Popup>
@@ -3339,7 +3339,7 @@ internal static class Theme
     <Setter Property='Template'>
       <Setter.Value>
         <ControlTemplate TargetType='ToolTip'>
-          <Border Background='#211F29' BorderBrush='#363440' BorderThickness='1' CornerRadius='5' Padding='9,6'>
+          <Border Background='#F4232030' BorderBrush='#38FFFFFF' BorderThickness='1' CornerRadius='10' Padding='9,6'>
             <ContentPresenter>
               <ContentPresenter.Resources>
                 <Style TargetType='TextBlock'><Setter Property='TextWrapping' Value='Wrap'/></Style>
@@ -3364,7 +3364,7 @@ internal static class Theme
     <Border x:Name='Root' Width='{DynamicResource TileSize}' Margin='0,0,16,22' Background='Transparent' Cursor='Hand' ToolTip='{Binding Tooltip}'>
       <StackPanel>
         <Grid Height='{DynamicResource TileSize}'>
-          <Border CornerRadius='6' Background='#211F29'>
+          <Border CornerRadius='6' Background='#16FFFFFF'>
             <TextBlock Text='&#x266B;' FontSize='38' Foreground='#403D4C' HorizontalAlignment='Center' VerticalAlignment='Center'/>
           </Border>
           <Border CornerRadius='6'>
@@ -3392,7 +3392,7 @@ internal static class Theme
           </Button>
         </Grid>
         <TextBlock Text='{Binding Artist}' FontSize='13' FontWeight='SemiBold' Foreground='#EFEEF1' TextWrapping='Wrap' TextTrimming='CharacterEllipsis' MaxHeight='36' Margin='1,8,0,0'/>
-        <TextBlock Text='{Binding Title}' FontSize='12' Foreground='#9E9CA6' TextWrapping='Wrap' TextTrimming='CharacterEllipsis' MaxHeight='34' Margin='1,2,0,0'/>
+        <TextBlock Text='{Binding Title}' FontSize='12' Foreground='#B4B1BE' TextWrapping='Wrap' TextTrimming='CharacterEllipsis' MaxHeight='34' Margin='1,2,0,0'/>
       </StackPanel>
     </Border>
     <DataTemplate.Triggers>
@@ -3409,13 +3409,13 @@ internal static class Theme
         <ColumnDefinition Width='*'/>
       </Grid.ColumnDefinitions>
       <Ellipse Width='38' Height='38' Fill='#2B2837'/>
-      <TextBlock Text='{Binding Initial}' FontSize='15' FontWeight='SemiBold' Foreground='#9E9CA6' HorizontalAlignment='Center' VerticalAlignment='Center'/>
+      <TextBlock Text='{Binding Initial}' FontSize='15' FontWeight='SemiBold' Foreground='#B4B1BE' HorizontalAlignment='Center' VerticalAlignment='Center'/>
       <Ellipse Width='38' Height='38'>
         <Ellipse.Fill><ImageBrush ImageSource='{Binding Avatar}' Stretch='UniformToFill'/></Ellipse.Fill>
       </Ellipse>
       <StackPanel Grid.Column='1' VerticalAlignment='Center' Margin='10,0,2,0'>
         <TextBlock Text='{Binding Name}' FontSize='13' TextTrimming='CharacterEllipsis' ToolTip='{Binding Name}'/>
-        <TextBlock Text='{Binding Detail}' FontSize='10.5' Foreground='#827F8B' TextTrimming='CharacterEllipsis' Margin='0,2,0,0'/>
+        <TextBlock Text='{Binding Detail}' FontSize='10.5' Foreground='#A9A6B4' TextTrimming='CharacterEllipsis' Margin='0,2,0,0'/>
       </StackPanel>
     </Grid>
   </DataTemplate>
@@ -3469,7 +3469,7 @@ internal static class GraxifyApp
 internal sealed partial class PlayerWindow : Window
 {
     private static readonly string[] AudioExtensions = { ".flac", ".mp3", ".wav", ".m4a", ".aac", ".ogg", ".wma" };
-    private static readonly Brush PanelBrush = MakeBrush("#1A1820");
+    private static readonly Brush PanelBrush = MakeBrush("#0DFFFFFF");
     private static readonly Brush AccentBrush = MakeBrush("#AFA2EC");
     private static readonly Dictionary<string, Dictionary<string, string>> Texts = CreateTexts();
 
@@ -3786,7 +3786,7 @@ internal sealed partial class PlayerWindow : Window
         MinHeight = Math.Min(600, workArea.Height);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         if (workArea.Width < 1400 || workArea.Height < 820) WindowState = WindowState.Maximized;
-        Background = MakeBrush("#121016");
+        Background = MakeBrush("#0D0C14");
         Foreground = MakeBrush("#E9E9EC");
         FontFamily = new FontFamily("Segoe UI");
         AllowDrop = true;
@@ -3873,6 +3873,8 @@ internal sealed partial class PlayerWindow : Window
 
     private static Brush MakeBrush(string color)
     {
+        string onGlass;
+        if (GlassLight.OnGlass.TryGetValue(color, out onGlass)) color = onGlass;
         Brush brush = (Brush)new BrushConverter().ConvertFromString(color);
         brush.Freeze();
         return brush;
@@ -3906,7 +3908,7 @@ internal sealed partial class PlayerWindow : Window
     // A flat template so Windows' default blue highlight does not appear.
     private static ControlTemplate MakeFlatTemplate(Type type, string hoverColor)
     {
-        return MakeFlatTemplate(type, hoverColor, 6);
+        return MakeFlatTemplate(type, hoverColor, 11);
     }
 
     private static ControlTemplate MakeFlatTemplate(Type type, string hoverColor, double radius)
@@ -3936,6 +3938,7 @@ internal sealed partial class PlayerWindow : Window
         FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
         border.SetValue(Border.PaddingProperty, padding);
+        if (type == typeof(ListBoxItem)) border.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
         FrameworkElementFactory presenter = new FrameworkElementFactory(typeof(ContentPresenter));
         presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
         border.AppendChild(presenter);
@@ -3948,7 +3951,7 @@ internal sealed partial class PlayerWindow : Window
     {
         ListBox list = new ListBox
         {
-            Background = PanelBrush,
+            Background = Brushes.Transparent,
             Foreground = MakeBrush("#CAC9D1"),
             BorderThickness = new Thickness(0),
             FontSize = 12
@@ -4007,6 +4010,8 @@ internal sealed partial class PlayerWindow : Window
 
         Grid.SetRow(body, 1);
         frame.Children.Add(body);
+        Panel.SetZIndex(buttons, 1);
+        BuildGlassLight(frame, body);
 
         StateChanged += delegate { UpdateTitleBarState(); };
         Activated += delegate { buttons.Opacity = 1; };
@@ -4112,10 +4117,10 @@ internal sealed partial class PlayerWindow : Window
     {
         Grid root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(112) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(210) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(122) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(222) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(280) });
+        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
         Content = BuildTitleBar(root);
 
         BuildSidebar(root);
@@ -4128,14 +4133,15 @@ internal sealed partial class PlayerWindow : Window
         BuildRecapLayer(root);
         BuildServerLayer(root);
         BuildDialogLayer(root);
+        BlurBehind(settingsLayer, serverLayer, dialogLayer);
     }
 
     private void BuildSidebar(Grid root)
     {
         Border sidebar = new Border
         {
-            Background = MakeBrush("#18161E"),
-            Padding = new Thickness(18, 22, 18, 18)
+            Margin = new Thickness(GlassGap, 0, 0, 0),
+            Padding = new Thickness(16, 18, 16, 16)
         };
         Grid.SetRow(sidebar, 0);
         Grid.SetColumn(sidebar, 0);
@@ -4143,6 +4149,7 @@ internal sealed partial class PlayerWindow : Window
 
         DockPanel dock = new DockPanel();
         sidebar.Child = dock;
+        MakeGlass(sidebar, 22);
         StackPanel top = new StackPanel();
         DockPanel.SetDock(top, Dock.Top);
 
@@ -4330,7 +4337,7 @@ internal sealed partial class PlayerWindow : Window
 
     private void BuildLibrary(Grid root)
     {
-        Grid main = new Grid { Margin = new Thickness(22, 20, 20, 12) };
+        Grid main = new Grid { Margin = new Thickness(20, 8, 18, 4) };
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -4385,7 +4392,7 @@ internal sealed partial class PlayerWindow : Window
 
         StackPanel headerActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(12, 0, 0, 0) };
         Grid.SetColumn(headerActions, 1);
-        viewSwitch = new Border { Background = MakeBrush("#211F29"), CornerRadius = new CornerRadius(7), Padding = new Thickness(3), Margin = new Thickness(0, 0, 8, 0) };
+        viewSwitch = new Border { Background = MakeBrush("#211F29"), BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(3), Margin = new Thickness(0, 0, 8, 0) };
         StackPanel viewButtons = new StackPanel { Orientation = Orientation.Horizontal };
         albumViewButton = MakeButton("", "Transparent", "#CAC9D1", new Thickness(11, 6, 11, 6));
         albumViewButton.Margin = new Thickness(0);
@@ -4411,6 +4418,7 @@ internal sealed partial class PlayerWindow : Window
         searchHint.Margin = new Thickness(14, 0, 0, 0);
         searchHint.VerticalAlignment = VerticalAlignment.Center;
         searchHint.IsHitTestVisible = false;
+        RoundField(searchBox, 18);
         searchGrid.Children.Add(searchBox);
         searchGrid.Children.Add(searchHint);
         headerActions.Children.Add(searchGrid);
@@ -4448,7 +4456,7 @@ internal sealed partial class PlayerWindow : Window
         BuildAccountPanel(main);
         BuildHomePanel(main);
 
-        artistPanel = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 10, 2, 4) };
+        artistPanel = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(4, 10, 2, 4) };
         DockPanel artistDock = new DockPanel();
         artistHeading = MakeText("", 10, "#827F8B", FontWeights.Bold);
         artistHeading.Margin = new Thickness(10, 0, 0, 6);
@@ -4500,7 +4508,7 @@ internal sealed partial class PlayerWindow : Window
         dropLayer.Children.Add(dropLine);
         body.Children.Add(dropLayer);
 
-        emptyState = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8) };
+        emptyState = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18) };
         Panel.SetZIndex(emptyState, 1);
         StackPanel emptyPanel = new StackPanel
         {
@@ -4727,9 +4735,10 @@ internal sealed partial class PlayerWindow : Window
             IsReadOnly = true,
             HeadersVisibility = DataGridHeadersVisibility.Column,
             GridLinesVisibility = DataGridGridLinesVisibility.None,
-            Background = PanelBrush,
-            RowBackground = PanelBrush,
-            AlternatingRowBackground = PanelBrush,
+            Background = Brushes.Transparent,
+            Margin = new Thickness(5, 3, 5, 8),
+            RowBackground = Brushes.Transparent,
+            AlternatingRowBackground = Brushes.Transparent,
             Foreground = MakeBrush("#DEDDE3"),
             BorderThickness = new Thickness(0),
             RowHeaderWidth = 0,
@@ -4751,7 +4760,7 @@ internal sealed partial class PlayerWindow : Window
         trackGrid.Columns.Add(MakeColumn("TIME", "Duration", "DurationSeconds", new DataGridLength(62), true));
 
         trackGrid.RowStyle = new Style(typeof(DataGridRow));
-        trackGrid.RowStyle.Setters.Add(new Setter(Control.BackgroundProperty, PanelBrush));
+        trackGrid.RowStyle.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
         trackGrid.RowStyle.Setters.Add(new Setter(Control.ForegroundProperty, MakeBrush("#DEDDE3")));
         trackGrid.RowStyle.Setters.Add(new Setter(FrameworkElement.HeightProperty, 36.0));
         trackGrid.RowStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0)));
@@ -4776,7 +4785,7 @@ internal sealed partial class PlayerWindow : Window
 
         Style headerStyle = new Style(typeof(DataGridColumnHeader));
         headerStyle.Setters.Add(new Setter(Control.ForegroundProperty, MakeBrush("#85838E")));
-        headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, PanelBrush));
+        headerStyle.Setters.Add(new Setter(Control.BackgroundProperty, Brushes.Transparent));
         headerStyle.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(0, 0, 0, 1)));
         headerStyle.Setters.Add(new Setter(Control.BorderBrushProperty, MakeBrush("#2B2837")));
         headerStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 10, 10, 10)));
@@ -4941,6 +4950,9 @@ internal sealed partial class PlayerWindow : Window
             args.Handled = true;
             if (index >= 0) PlaceInPlaylist(currentPlaylist, tracks, index, dragSourceElement == trackGrid);
         };
+        Border sheet = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18) };
+        sheet.SetBinding(VisibilityProperty, new Binding("Visibility") { Source = trackGrid });
+        host.Children.Add(sheet);
         host.Children.Add(trackGrid);
     }
 
@@ -4974,12 +4986,13 @@ internal sealed partial class PlayerWindow : Window
 
     private void BuildNowPlaying(Grid root)
     {
-        Border panel = new Border { Background = MakeBrush("#18161E"), Padding = new Thickness(20, 22, 20, 16) };
+        Border panel = new Border { Margin = new Thickness(0, 0, GlassGap, 0), Padding = new Thickness(14, 18, 14, 14) };
         Grid.SetRow(panel, 0);
         Grid.SetColumn(panel, 2);
         root.Children.Add(panel);
         ScrollViewer scroller = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         panel.Child = scroller;
+        MakeGlass(panel, 22);
         StackPanel stack = new StackPanel();
         scroller.Content = stack;
 
@@ -4987,10 +5000,11 @@ internal sealed partial class PlayerWindow : Window
         stack.Children.Add(nowPlayingHeading);
         Border art = new Border
         {
-            Height = 260,
-            Width = 260,
-            CornerRadius = new CornerRadius(10),
-            Margin = new Thickness(0, 16, 0, 16),
+            Height = 246,
+            Width = 246,
+            CornerRadius = new CornerRadius(18),
+            Margin = new Thickness(0, 14, 0, 16),
+            Clip = new RectangleGeometry(new Rect(0, 0, 246, 246), 18, 18),
             HorizontalAlignment = HorizontalAlignment.Left,
             ClipToBounds = true,
             Background = new LinearGradientBrush(
@@ -5093,10 +5107,8 @@ internal sealed partial class PlayerWindow : Window
     {
         Border transport = new Border
         {
-            Background = MakeBrush("#1B1A22"),
-            BorderBrush = MakeBrush("#2A2735"),
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            Padding = new Thickness(22, 12, 22, 12)
+            Margin = new Thickness(GlassGap),
+            Padding = new Thickness(20, 9, 20, 9)
         };
         Grid.SetRow(transport, 1);
         Grid.SetColumnSpan(transport, 3);
@@ -5105,6 +5117,7 @@ internal sealed partial class PlayerWindow : Window
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
         layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         transport.Child = layout;
+        MakeGlass(transport, 26);
 
         Grid seekRow = new Grid();
         Grid.SetRow(seekRow, 0);
@@ -5141,7 +5154,7 @@ internal sealed partial class PlayerWindow : Window
             CornerRadius = new CornerRadius(6),
             Background = MakeBrush("#2B2640"),
             Margin = new Thickness(0, 0, 10, 0),
-            ClipToBounds = true
+            Clip = new RectangleGeometry(new Rect(0, 0, 42, 42), 10, 10)
         };
         Grid smallGrid = new Grid();
         miniPlaceholder = MakeText("♫", 19, "#C2B7F2", null);
@@ -5172,8 +5185,8 @@ internal sealed partial class PlayerWindow : Window
         StackPanel playback = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(playback, 1);
         controls.Children.Add(playback);
-        shuffleButton = MakeButton("⤮", "Transparent", "#898792", new Thickness(10, 5, 10, 5));
-        shuffleButton.FontSize = 18;
+        shuffleButton = MakeButton("", "Transparent", "#898792", new Thickness(10, 5, 10, 5));
+        shuffleButton.Content = PlayerIcon("shuffle", 20);
         shuffleButton.Click += delegate
         {
             shuffle = !shuffle;
@@ -5183,25 +5196,25 @@ internal sealed partial class PlayerWindow : Window
             UpdateNext();
         };
         playback.Children.Add(shuffleButton);
-        previousButton = MakeButton("⏮", "Transparent", "#DEDDE3", new Thickness(12, 7, 12, 7));
-        previousButton.FontSize = 15;
+        previousButton = MakeButton("", "Transparent", "#DEDDE3", new Thickness(12, 7, 12, 7));
+        previousButton.Content = PlayerIcon("previous", 24);
         previousButton.Click += delegate { PlayPrevious(); };
         playback.Children.Add(previousButton);
-        playButton = MakeButton("▶", "#AFA2EC", "#1B1730", new Thickness(0));
+        playButton = MakeButton("", "#AFA2EC", "#1B1730", new Thickness(0));
+        playButton.Content = PlayerIcon("play", 22);
         playButton.Width = 44;
         playButton.Height = 44;
-        playButton.FontSize = 17;
         playButton.HorizontalContentAlignment = HorizontalAlignment.Center;
         playButton.Margin = new Thickness(6, 0, 6, 0);
         playButton.Template = MakeRoundTemplate();
         playButton.Click += delegate { TogglePlayback(); };
         playback.Children.Add(playButton);
-        nextButton = MakeButton("⏭", "Transparent", "#DEDDE3", new Thickness(12, 7, 12, 7));
-        nextButton.FontSize = 15;
+        nextButton = MakeButton("", "Transparent", "#DEDDE3", new Thickness(12, 7, 12, 7));
+        nextButton.Content = PlayerIcon("next", 24);
         nextButton.Click += delegate { PlayNextManual(); };
         playback.Children.Add(nextButton);
-        repeatButton = MakeButton("↻", "Transparent", "#898792", new Thickness(10, 5, 10, 5));
-        repeatButton.FontSize = 18;
+        repeatButton = MakeButton("", "Transparent", "#898792", new Thickness(10, 5, 10, 5));
+        repeatButton.Content = PlayerIcon("repeat", 20);
         repeatButton.Click += delegate
         {
             repeatMode = (repeatMode + 1) % 3;
@@ -5283,10 +5296,12 @@ internal sealed partial class PlayerWindow : Window
             Padding = new Thickness(20, 16, 20, 16),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 18, 120),
+            Margin = new Thickness(0, 0, 18, 130),
             Visibility = Visibility.Collapsed,
             Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 4, Opacity = 0.55, Color = Colors.Black }
         };
+        MakeGlassCard(eqPanel);
+        eqPanel.Background = MakeBrush("#FB211F2B");
         Grid.SetRowSpan(eqPanel, 2);
         Grid.SetColumnSpan(eqPanel, 3);
         Panel.SetZIndex(eqPanel, 50);
@@ -5541,6 +5556,7 @@ internal sealed partial class PlayerWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 4, Opacity = 0.6, Color = Colors.Black }
         };
+        MakeGlassCard(card);
         settingsLayer.Children.Add(card);
         DockPanel dock = new DockPanel();
         card.Child = dock;
@@ -5991,6 +6007,7 @@ internal sealed partial class PlayerWindow : Window
             VerticalAlignment = VerticalAlignment.Center,
             Effect = new DropShadowEffect { BlurRadius = 30, ShadowDepth = 4, Opacity = 0.6, Color = Colors.Black }
         };
+        MakeGlassCard(card);
         dialogLayer.Children.Add(card);
         StackPanel stack = new StackPanel();
         card.Child = stack;
@@ -7416,7 +7433,7 @@ internal sealed partial class PlayerWindow : Window
 
     private void UpdateRepeatButton()
     {
-        repeatButton.Content = repeatMode == 2 ? "↻¹" : "↻";
+        repeatButton.Content = PlayerIcon(repeatMode == 2 ? "repeatOne" : "repeat", 20);
         repeatButton.ToolTip = T(repeatMode == 0 ? "repeatOff" : repeatMode == 1 ? "repeatAll" : "repeatOne");
         SetToggleColor(repeatButton, repeatMode != 0);
     }
@@ -8045,6 +8062,7 @@ internal sealed partial class PlayerWindow : Window
         coverPlaceholder.Visibility = image == null ? Visibility.Visible : Visibility.Collapsed;
         miniPlaceholder.Visibility = image == null ? Visibility.Visible : Visibility.Collapsed;
         ShowFullCover(image);
+        ShowGlassLight(image);
     }
 
     // ───── Settings ─────
@@ -8134,7 +8152,7 @@ internal sealed partial class PlayerWindow : Window
             if (!wasPlaying)
             {
                 engine.Pause();
-                playButton.Content = "▶";
+                playButton.Content = PlayerIcon("play", 22);
             }
         }
         catch (Exception ex)
@@ -8479,7 +8497,7 @@ internal sealed partial class PlayerWindow : Window
         {
             HandleOpenFailure(track, error, skipOnFailure);
         });
-        playButton.Content = paused ? "▶" : "❚❚";
+        playButton.Content = PlayerIcon(paused ? "play" : "pause", 22);
         SetStatus("connectingTo", track.Title);
         LoadCover(track);
         MarkPlayingStation();
@@ -8532,7 +8550,7 @@ internal sealed partial class PlayerWindow : Window
         {
             track.DurationSeconds = engine.Duration.TotalSeconds;
         }
-        playButton.Content = "❚❚";
+        playButton.Content = PlayerIcon("pause", 22);
         SetStatus("playing", track.IsOnline ? track.StationName ?? track.Title : track.Path);
         LoadCover(track);
         plannedNext = null;
@@ -8559,7 +8577,7 @@ internal sealed partial class PlayerWindow : Window
         seekSlider.Maximum = Math.Max(1.0, duration);
         seekSlider.Value = duration > 0 ? Math.Max(0.0, Math.Min(savedPosition, duration)) : 0.0;
         elapsedText.Text = FormatTime(savedPosition);
-        playButton.Content = "▶";
+        playButton.Content = PlayerIcon("play", 22);
         MarkPlayingAlbum(null);
         LoadCover(last);
         UpdateNowPlaying();
@@ -8579,7 +8597,7 @@ internal sealed partial class PlayerWindow : Window
 
     private void HandleStopped()
     {
-        playButton.Content = "▶";
+        playButton.Content = PlayerIcon("play", 22);
         MarkPlayingStation();
         if (currentTrack != null) currentTrack.IsNowPlaying = false;
         MarkPlayingAlbum(null);
@@ -8601,7 +8619,7 @@ internal sealed partial class PlayerWindow : Window
             PlayOnline(track, engine.FailedAt, false, false);
             return;
         }
-        playButton.Content = "▶";
+        playButton.Content = PlayerIcon("play", 22);
         // In a Jam the shared clock starts it again; elsewhere the next song plays, so one broken song doesn't stop the music.
         if (track == null || InJam) ShowPlaybackError(error);
         else HandleOpenFailure(track, error, true);
@@ -8612,7 +8630,7 @@ internal sealed partial class PlayerWindow : Window
 
     private void ShowPlaybackError(Exception error)
     {
-        playButton.Content = "▶";
+        playButton.Content = PlayerIcon("play", 22);
         SetStatus("playbackFailure", currentTrack != null && currentTrack.IsOnline ? DescribeOnlineError(error) : error.Message);
         MarkPlayingStation();
         UpdateNowPlaying();
@@ -8679,7 +8697,7 @@ internal sealed partial class PlayerWindow : Window
         {
             // Live radio cannot be paused: it stops here and reconnects to what is on air when resumed.
             engine.Stop();
-            playButton.Content = "▶";
+            playButton.Content = PlayerIcon("play", 22);
             MarkPlayingStation();
             SetStatus("paused", "");
             return;
@@ -8696,7 +8714,7 @@ internal sealed partial class PlayerWindow : Window
                     {
                         try { engine.Play(currentTrack, TimeSpan.FromSeconds(savedPosition)); }
                         catch (Exception ex) { HandleOpenFailure(currentTrack, ex, true); }
-                        playButton.Content = "❚❚";
+                        playButton.Content = PlayerIcon("pause", 22);
                         SetStatus("playing", currentTrack.Path);
                     }
                     savedState.LastTrackPosition = savedPosition;
@@ -8710,13 +8728,13 @@ internal sealed partial class PlayerWindow : Window
         if (engine.IsPlaying)
         {
             engine.Pause();
-            playButton.Content = "▶";
+            playButton.Content = PlayerIcon("play", 22);
             SetStatus("paused", "");
         }
         else
         {
             engine.Resume();
-            playButton.Content = "❚❚";
+            playButton.Content = PlayerIcon("pause", 22);
             if (currentTrack != null) SetStatus("playing", currentTrack.IsOnline ? currentTrack.Title : currentTrack.Path);
         }
     }

@@ -223,12 +223,12 @@ internal sealed partial class PlayerWindow
         accountPanel.ColumnDefinitions.Add(accountGapColumn);
         accountPanel.ColumnDefinitions.Add(accountSideColumn);
         ScrollViewer leftScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Border leftBox = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(16, 12, 12, 12), Child = leftScroll };
+        Border leftBox = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(16, 12, 12, 12), Child = leftScroll };
         accountPanel.Children.Add(leftBox);
         accountLeft = new StackPanel();
         leftScroll.Content = accountLeft;
         ScrollViewer sideScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        accountSideBox = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12, 12, 12), Child = sideScroll };
+        accountSideBox = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 12, 12, 12), Child = sideScroll };
         Grid.SetColumn(accountSideBox, 2);
         accountPanel.Children.Add(accountSideBox);
         accountSide = new StackPanel();

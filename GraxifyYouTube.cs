@@ -766,7 +766,7 @@ internal sealed partial class PlayerWindow
         youTubeList.ItemTemplate = (DataTemplate)XamlReader.Parse(YouTubeTemplate);
         ScrollViewer.SetCanContentScroll(youTubeList, true);
         VirtualizingStackPanel.SetVirtualizationMode(youTubeList, VirtualizationMode.Recycling);
-        Border box = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 6, 2, 6), Child = youTubeList };
+        Border box = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(4, 6, 2, 6), Child = youTubeList };
         Grid.SetRow(box, 2);
         youTubePanel.Children.Add(box);
         youTubeList.AddHandler(ButtonBase.ClickEvent, new RoutedEventHandler(delegate(object sender, RoutedEventArgs args)

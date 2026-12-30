@@ -1,5 +1,6 @@
 package io.github.feignaine.graxear
 
+import androidx.compose.ui.graphics.lerp
 import android.app.Activity
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
@@ -126,6 +127,10 @@ private fun linearRgb(lightness: Double, a: Double, b: Double): DoubleArray {
     )
 }
 
+/** The hue of a colour in degrees, and how vivid it is (OKLCH). */
+fun hueOf(color: Color): Float = oklab(color.toArgb()).let { ((atan2(it[2], it[1]) * 180 / PI + 360) % 360).toFloat() }
+fun chromaOf(color: Color): Float = oklab(color.toArgb()).let { hypot(it[1], it[2]).toFloat() }
+
 /** OKLab lightness, a and b of an ARGB colour. */
 private fun oklab(argb: Int): DoubleArray {
     fun decode(v: Int): Double = (v and 0xFF) / 255.0
@@ -236,8 +241,11 @@ fun GraxifyTheme(state: AppState, content: @Composable () -> Unit) {
     val activity = context as? Activity
     if (activity != null) SideEffect {
         val window = activity.window
-        window.statusBarColor = palette.bg.toArgb()
-        window.navigationBarColor = palette.panel.toArgb()
+        // The app draws behind the system's bars, so the light reaches every edge of the screen.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         window.setBackgroundDrawable(ColorDrawable(palette.bg.toArgb()))
         val bars = WindowCompat.getInsetsController(window, view)
         bars.isAppearanceLightStatusBars = !dark
@@ -245,7 +253,15 @@ fun GraxifyTheme(state: AppState, content: @Composable () -> Unit) {
     }
 
     val scheme = if (dark) darkColorScheme() else lightColorScheme()
-    CompositionLocalProvider(LocalPalette provides palette, LocalBarColor provides bar) {
+    // Cards and selected rows let the light through; menus and dialogs (the scheme above) stay solid.
+    val glass = remember(palette) {
+        palette.copy(
+            card = Color.White.copy(alpha = if (palette.dark) 0.075f else 0.55f),
+            accentSoft = palette.accent.copy(alpha = if (palette.dark) 0.22f else 0.20f),
+            muted = lerp(palette.muted, palette.text, if (palette.dark) 0.28f else 0.15f),
+        )
+    }
+    CompositionLocalProvider(LocalPalette provides glass, LocalBarColor provides bar) {
         MaterialTheme(
             colorScheme = scheme.copy(
                 primary = palette.accent,

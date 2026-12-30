@@ -1,5 +1,14 @@
 package io.github.feignaine.graxear
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -188,7 +197,7 @@ fun GraxifyApp(state: AppState) {
         }
 
         if (!hasPermission && !onlineOnly) {
-            PermissionScreen(asked, onAllow = request, onOnline = { state.store.changeOnlineOnly(true) }, onSettings = {
+            PermissionScreen(state, asked, onAllow = request, onOnline = { state.store.changeOnlineOnly(true) }, onSettings = {
                 context.startActivity(
                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -213,19 +222,22 @@ fun GraxifyApp(state: AppState) {
                 // A page that was closed starts at the top again the next time it is opened.
                 kept.filter { it !in stillOpen }.forEach { pages.removeState(it); kept -= it }
             }
+            val light = rememberGlassLight(state)
+            val glass = rememberGlassSource()
+            val edges = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
             Box(Modifier.fillMaxSize()) {
                 Scaffold(
                     // Hidden from screen readers while the player covers it.
-                    modifier = if (playerOpen) Modifier.clearAndSetSemantics { } else Modifier,
-                    containerColor = GxBg,
-                    bottomBar = {
-                        Column {
-                            if (state.player.current != null) MiniPlayer(state, insets = false)
-                            BottomNav(state)
-                        }
-                    },
+                    modifier = (if (playerOpen) Modifier.clearAndSetSemantics { } else Modifier).imePadding(),
+                    containerColor = Color.Transparent,
+                    contentColor = GxText,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    bottomBar = { CompositionLocalProvider(LocalGlassSource provides glass) { GlassBars(state) } },
                 ) { padding ->
-                    Box(Modifier.fillMaxSize().padding(padding)) {
+                    // The page goes on behind the glass bars; its lists end above them.
+                    Box(Modifier.fillMaxSize().glassSource(glass)) {
+                        GlassLight(light)
+                        CompositionLocalProvider(LocalBarSpace provides padding.calculateBottomPadding()) { Box(Modifier.fillMaxSize().windowInsetsPadding(edges)) {
                         pages.SaveableStateProvider(page.toString()) { when (page) {
                             Screen.Home, Screen.Player -> HomeScreen(state)
                             Screen.Search -> SearchScreen(state)
@@ -241,6 +253,7 @@ fun GraxifyApp(state: AppState) {
                             is Screen.PlaylistPage -> PlaylistScreen(state, page.id)
                             Screen.Recap -> RecapScreen(state)
                         } }
+                        } }
                     }
                 }
                 // Closing slides the player down; opening another page from it just fades over.
@@ -249,7 +262,7 @@ fun GraxifyApp(state: AppState) {
                     visible = playerOpen,
                     enter = slideInVertically { it },
                     exit = if (closing) slideOutVertically { it } else fadeOut(),
-                ) { PlayerScreen(state) }
+                ) { PlayerScreen(state, light) }
             }
             PlaylistDialogs(state)
             UpdateDialog(state)
@@ -258,8 +271,9 @@ fun GraxifyApp(state: AppState) {
 }
 
 @Composable
-fun PermissionScreen(asked: Boolean, onAllow: () -> Unit, onOnline: () -> Unit, onSettings: () -> Unit) {
-    Box(Modifier.fillMaxSize().background(GxBg)) {
+fun PermissionScreen(state: AppState, asked: Boolean, onAllow: () -> Unit, onOnline: () -> Unit, onSettings: () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        GlassLight(rememberGlassLight(state))
         Centered {
             Icon(Icons.Filled.LibraryMusic, contentDescription = null, tint = GxLime, modifier = Modifier.size(72.dp))
             Spacer(Modifier.height(20.dp))
@@ -302,7 +316,7 @@ fun HomeScreen(state: AppState) {
         // Songs online are found with Search, so the Library has no tab of its own for them (4 is no longer used).
         if (state.homeTab == 4) state.homeTab = 0
         val tabs = listOf(0 to tr("tabAlbums"), 1 to tr("tabArtists"), 2 to tr("tabSongs"), 3 to tr("tabPlaylists"), 5 to tr("tabRadio"), 6 to tr("tabJam"))
-        ScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == state.homeTab }.coerceAtLeast(0), containerColor = GxBg, contentColor = GxLime, edgePadding = 8.dp) {
+        ScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == state.homeTab }.coerceAtLeast(0), containerColor = Color.Transparent, contentColor = GxLime, edgePadding = 8.dp, divider = {}) {
             tabs.forEach { (i, label) ->
                 Tab(
                     selected = state.homeTab == i,
@@ -361,7 +375,7 @@ fun AlbumGrid(state: AppState, albums: List<Album>, header: (LazyGridScope.() ->
     LazyVerticalGrid(
         columns = GridCells.Adaptive(150.dp),
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 14.dp + LocalBarSpace.current),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
@@ -386,7 +400,7 @@ fun AlbumGrid(state: AppState, albums: List<Album>, header: (LazyGridScope.() ->
 
 @Composable
 fun ArtistList(state: AppState) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp + LocalBarSpace.current)) {
         items(state.library.artists, key = { it.name }) { artist ->
             Row(
                 Modifier.fillMaxWidth().clickable { state.open(Screen.ArtistPage(artist.name)) }.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -408,7 +422,7 @@ fun ArtistList(state: AppState) {
 
 @Composable
 fun SongList(state: AppState, songs: List<Song>) {
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + LocalBarSpace.current)) {
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             SongRow(state, song, onClick = { state.player.play(songs, index) })
         }
@@ -418,7 +432,7 @@ fun SongList(state: AppState, songs: List<Song>) {
 @Composable
 fun PlaylistList(state: AppState) {
     val library = state.library
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 6.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp + LocalBarSpace.current)) {
         item {
             PlaylistRow(Icons.Filled.Add, tr("newPlaylist"), null) { state.newPlaylistRequest = emptyList() }
         }
@@ -492,7 +506,7 @@ fun AlbumScreen(state: AppState, albumId: Long) {
                 trf("songCount", album.songs.size),
                 formatTime(album.durationMs),
             ).joinToString(" · ")
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
                 item {
                     CollectionHeader(
                         cover = album.artworkUri,
@@ -735,7 +749,7 @@ private fun SongCollection(
     extra: @Composable (Song) -> List<Pair<String, () -> Unit>>,
     top: (@Composable () -> Unit)? = null,
 ) {
-    LazyColumn(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
         item {
             CollectionHeader(
                 cover = songs.firstOrNull()?.artworkUri,
@@ -873,7 +887,7 @@ fun SearchScreen(state: AppState) {
             if (q.isEmpty()) emptyList()
             else library.songsByTitle.filter { it.title.contains(q, true) || it.artist.contains(q, true) || it.album.contains(q, true) }.take(5)
         }
-        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 8.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 8.dp + LocalBarSpace.current)) {
             if (q.isEmpty()) {
                 val recent = state.recentYouTube
                 val queries = state.store.searchHistory
@@ -980,7 +994,7 @@ fun SearchScreen(state: AppState) {
 // ───── Player ─────
 
 @Composable
-fun MiniPlayer(state: AppState, insets: Boolean = true) {
+fun MiniPlayer(state: AppState) {
     val player = state.player
     val item = player.current ?: return
     var progress by remember { mutableFloatStateOf(0f) }
@@ -994,20 +1008,13 @@ fun MiniPlayer(state: AppState, insets: Boolean = true) {
     // From the lyrics or the queue, the player is the page below: go back to it instead of opening it again.
     val openPlayer = { if (state.stack.getOrNull(state.stack.size - 2) == Screen.Player) state.back() else state.open(Screen.Player) }
     val store = state.store
-    val look = if (store.miniFloating) {
-        Modifier.background(GxBg).then(if (insets) Modifier.navigationBarsPadding() else Modifier).padding(start = 10.dp, end = 10.dp, bottom = 8.dp)
-            .clip(RoundedCornerShape(16.dp)).background(if (store.miniTinted) GxLimeDark else GxCard)
-    } else {
-        Modifier.background(if (store.miniTinted) GxLimeDark else GxPanel).then(if (insets) Modifier.navigationBarsPadding() else Modifier)
-    }
-    Column(Modifier.fillMaxWidth().then(look).onSwipe(up = { openPlayer() })) {
-        if (!store.miniFloating) MiniBar(store.barStyle, progress, player.isPlaying)
+    Column(Modifier.fillMaxWidth().onSwipe(up = { openPlayer() })) {
         Row(
             Modifier.fillMaxWidth().clickable { openPlayer() }.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val meta = player.metadata
-            Cover(meta.artworkUri ?: item.mediaMetadata.artworkUri, Modifier.size(46.dp), 6.dp)
+            Cover(meta.artworkUri ?: item.mediaMetadata.artworkUri, Modifier.size(44.dp), 12.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(titleOf(meta, item), color = GxText, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -1025,15 +1032,13 @@ fun MiniPlayer(state: AppState, insets: Boolean = true) {
                 Icon(Icons.Filled.SkipNext, contentDescription = tr("next"), tint = GxText)
             }
         }
-        // On a floating card the bar sits inside, clear of the round corners.
-        if (store.miniFloating) {
-            MiniBar(store.barStyle, progress, player.isPlaying, Modifier.padding(start = 14.dp, end = 14.dp, bottom = 8.dp), GxFaint)
-        }
+        // The bar sits inside, clear of the round corners.
+        MiniBar(store.barStyle, progress, player.isPlaying, Modifier.padding(start = 18.dp, end = 18.dp, bottom = 8.dp), GxFaint)
     }
 }
 
 @Composable
-fun PlayerScreen(state: AppState) {
+fun PlayerScreen(state: AppState, light: ImageBitmap?) {
     val player = state.player
     val item = player.current
     val song = state.songOf(item)
@@ -1049,25 +1054,13 @@ fun PlayerScreen(state: AppState) {
             delay(250)
         }
     }
-    val immersive = state.store.playerLook == "immersive"
-    val artwork = player.metadata.artworkUri ?: item?.mediaMetadata?.artworkUri
-    Box(Modifier.fillMaxSize().background(GxBg)) {
-        if (immersive && artwork != null) {
-            Cover(artwork, Modifier.fillMaxSize().blur(56.dp).alpha(0.45f), 0.dp)
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.25f),
-                        0.55f to GxBg.copy(alpha = 0.72f),
-                        1.0f to GxBg.copy(alpha = 0.94f),
-                    ),
-                ),
-            )
-        }
+    // Touches on the player do not reach the page it covers.
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+        GlassLight(light)
         Column(
             Modifier.fillMaxSize()
                 .swipeToClose(onDown = { if (state.stack.last() == Screen.Player) state.back() }, onUp = { state.open(Screen.Lyrics) })
-                .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).navigationBarsPadding(),
+                .verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1299,19 +1292,19 @@ fun QueueScreen(state: AppState) {
     Column(Modifier.fillMaxSize().swipeToClose(onDown = { state.back() })) {
         TopBar(tr("queue"), state, back = true, modifier = Modifier.onSwipe(down = { state.back() }))
         if (state.jam.active) {
-            LazyColumn(Modifier.fillMaxSize()) { jamQueue(state) }
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalBarSpace.current)) { jamQueue(state) }
             return@Column
         }
         if (player.queue.isEmpty()) {
             Hint(tr("nothingPlaying"))
             return@Column
         }
-        LazyColumn(Modifier.fillMaxSize(), state = list) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = LocalBarSpace.current)) {
             itemsIndexed(player.queue) { index, item ->
                 val current = index == player.queueIndex
                 Row(
                     Modifier.fillMaxWidth()
-                        .background(if (current) GxLimeDark else GxBg)
+                        .background(if (current) GxLimeDark else Color.Transparent)
                         .clickable { player.skipTo(index) }
                         .padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1348,7 +1341,7 @@ fun SettingsScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("settings"), state, back = true)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalBarSpace.current)) {
             SectionHeading(tr("general"))
             SettingRow(tr("language"), below = {
                 ChoiceChips(listOf("English", "Bahasa Indonesia"), if (store.language == "id") 1 else 0) {
@@ -1482,7 +1475,7 @@ fun EqualizerScreen(state: AppState) {
             Hint(tr("eqUnavailable"))
             return@Column
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalBarSpace.current)) {
             SettingRow(tr("eqEnable"), trailing = {
                 Switch(
                     checked = store.eqEnabled,
@@ -1661,7 +1654,7 @@ fun RadioTab(state: AppState) {
         delay(450)
         state.loadStations()
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp + LocalBarSpace.current)) {
         item {
             OutlinedTextField(
                 value = state.radioQuery,

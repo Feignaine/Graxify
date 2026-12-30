@@ -382,7 +382,7 @@ internal sealed partial class PlayerWindow
 
     private FrameworkElement WelcomeCard()
     {
-        Border card = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(14), Padding = new Thickness(36), Margin = new Thickness(0, 10, 0, 0) };
+        Border card = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(36), Margin = new Thickness(0, 10, 0, 0) };
         StackPanel stack = new StackPanel { MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left };
         stack.Children.Add(MakeText(TH("welcomeTitle"), 24, "#F2F2F4", FontWeights.SemiBold));
         TextBlock text = MakeText(TH("welcomeText"), 13, "#A29EB6", null);
@@ -424,12 +424,12 @@ internal sealed partial class PlayerWindow
 
     private FrameworkElement QuickTile(string glyph, string name, string color, Action open, Action play)
     {
-        Border tile = new Border { Background = MakeBrush("#1C1A24"), CornerRadius = new CornerRadius(8), Margin = new Thickness(5), Height = 56, Cursor = Cursors.Hand, ClipToBounds = true };
+        Border tile = new Border { Background = MakeBrush("#1C1A24"), BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Margin = new Thickness(5), Height = 56, Cursor = Cursors.Hand, ClipToBounds = true };
         Grid row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Border icon = new Border { Background = MakeBrush(color), CornerRadius = new CornerRadius(8, 0, 0, 8) };
+        Border icon = new Border { Background = MakeBrush(color), CornerRadius = new CornerRadius(15, 0, 0, 15) };
         TextBlock glyphText = MakeText(glyph, 20, "#E4DEFA", null);
         glyphText.HorizontalAlignment = HorizontalAlignment.Center;
         glyphText.VerticalAlignment = VerticalAlignment.Center;
@@ -465,7 +465,8 @@ internal sealed partial class PlayerWindow
 
     private Button RoundPlayButton(double size)
     {
-        Button button = MakeButton("▶", "#AFA2EC", "#1B1730", new Thickness(0));
+        Button button = MakeButton("", "#AFA2EC", "#1B1730", new Thickness(0));
+        button.Content = PlayerIcon("play", size * 0.5);
         button.Width = size;
         button.Height = size;
         button.FontSize = size * 0.36;
@@ -559,7 +560,7 @@ internal sealed partial class PlayerWindow
     private FrameworkElement Card(string title, string subtitle, string coverKey, Track coverTrack, bool round, Brush fallback, UIElement fallbackContent, Action open, Action play)
     {
         const double size = 150;
-        Border card = new Border { Width = size + 20, Padding = new Thickness(10), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent, Cursor = Cursors.Hand };
+        Border card = new Border { Width = size + 20, Padding = new Thickness(10), CornerRadius = new CornerRadius(16), Background = Brushes.Transparent, Cursor = Cursors.Hand };
         StackPanel stack = new StackPanel();
         Grid art = new Grid { Width = size, Height = size };
         Border picture = new Border
@@ -1005,7 +1006,7 @@ internal sealed partial class PlayerWindow
             Color tint = (Color)ColorConverter.ConvertFromString(mood[3]);
             Border tile = new Border
             {
-                Height = 64, Margin = new Thickness(5), CornerRadius = new CornerRadius(10), Cursor = Cursors.Hand,
+                Height = 64, Margin = new Thickness(5), BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(16), Cursor = Cursors.Hand,
                 Background = new LinearGradientBrush(tint, Color.FromArgb(140, tint.R, tint.G, tint.B), 0), Padding = new Thickness(14, 0, 14, 0)
             };
             TextBlock name = MakeText(TH(mood[0]), 14, "#F2F2F4", FontWeights.SemiBold);

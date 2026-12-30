@@ -353,7 +353,7 @@ internal sealed partial class PlayerWindow
         jamInView.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) });
         jamPanel.Children.Add(jamInView);
         ScrollViewer queueScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Border queueBox = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(12, 10, 8, 10), Child = queueScroll };
+        Border queueBox = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(12, 10, 8, 10), Child = queueScroll };
         jamInView.Children.Add(queueBox);
         StackPanel left = new StackPanel();
         queueScroll.Content = left;
@@ -362,7 +362,7 @@ internal sealed partial class PlayerWindow
         jamQueueStack = new StackPanel();
         left.Children.Add(jamQueueStack);
         ScrollViewer sideScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Border sideBox = new Border { Background = PanelBrush, CornerRadius = new CornerRadius(8), Padding = new Thickness(14, 12, 12, 12), Child = sideScroll };
+        Border sideBox = new Border { Background = PanelBrush, BorderBrush = GlassEdge(), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(18), Padding = new Thickness(14, 12, 12, 12), Child = sideScroll };
         Grid.SetColumn(sideBox, 2);
         jamInView.Children.Add(sideBox);
         jamSide = new StackPanel();
@@ -767,12 +767,12 @@ internal sealed partial class PlayerWindow
         if (playing && !engine.IsPlaying)
         {
             engine.Resume();
-            playButton.Content = "❚❚";
+            playButton.Content = PlayerIcon("pause", 22);
         }
         else if (!playing && engine.IsPlaying)
         {
             engine.Pause();
-            playButton.Content = "▶";
+            playButton.Content = PlayerIcon("play", 22);
         }
         if (DateTime.Now < jamSeekQuiet) return;
         double drift = engine.Position.TotalSeconds - target;

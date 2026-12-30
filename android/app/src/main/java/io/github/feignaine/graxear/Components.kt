@@ -1,5 +1,6 @@
 package io.github.feignaine.graxear
 
+import androidx.compose.ui.graphics.Color
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -104,7 +105,8 @@ fun TopBar(title: String, state: AppState, back: Boolean, modifier: Modifier = M
         },
         actions = actions,
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = GxBg,
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.Transparent,
             titleContentColor = GxText,
             navigationIconContentColor = GxText,
             actionIconContentColor = GxText,
@@ -347,8 +349,7 @@ fun SettingRow(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(GxCard)
+            .glassCard()
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

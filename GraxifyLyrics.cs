@@ -488,8 +488,8 @@ internal static class LyricsTexts
         { "lyricsOpenGenius", "Open on Genius" },
         { "settingsAmbiguousBlack", "AMOLED black background" },
         { "settingsAmbiguousBlackTip", "Use a pure black (#000000) background for the player and lyrics overlay." },
-        { "settingsImmersiveLook", "Immersive player look" },
-        { "settingsImmersiveLookTip", "Boost the blurred album artwork backdrop behind the full-screen player." },
+        { "settingsImmersiveLook", "Colours from the cover" },
+        { "settingsImmersiveLookTip", "The colours of the song's cover light the whole window. Off: a quiet aurora." },
         { "extTitle", "Lyrics extensions" },
         { "extHint", "Extra lyrics sources made by the community, asked when lrclib.net has no synced lyrics. An extension is a .json file without any code in it." },
         { "extAdd", "Add" },
@@ -524,8 +524,8 @@ internal static class LyricsTexts
         { "lyricsOpenGenius", "Buka di Genius" },
         { "settingsAmbiguousBlack", "Latar hitam AMOLED" },
         { "settingsAmbiguousBlackTip", "Gunakan latar hitam murni (#000000) untuk pemutar dan tampilan lirik." },
-        { "settingsImmersiveLook", "Tampilan pemutar Immersive" },
-        { "settingsImmersiveLookTip", "Perkuat latar belakang sampul album blur di balik pemutar layar penuh." },
+        { "settingsImmersiveLook", "Warna dari sampul" },
+        { "settingsImmersiveLookTip", "Warna sampul lagu menerangi seluruh jendela. Mati: aurora yang tenang." },
         { "extTitle", "Ekstensi lirik" },
         { "extHint", "Sumber lirik tambahan buatan komunitas, dipakai kalau lrclib.net tidak punya lirik sinkron. Ekstensi berupa file .json tanpa kode di dalamnya." },
         { "extAdd", "Tambah" },
@@ -694,6 +694,9 @@ internal sealed partial class PlayerWindow
     {
         lyricsLayer = new Grid { Visibility = Visibility.Collapsed, Background = MakeBrush("#131118"), ClipToBounds = true };
         Grid.SetRow(lyricsLayer, 0);
+        Grid.SetRowSpan(lyricsLayer, 2);
+        // Up behind the title bar and down behind the transport bar, which floats over it.
+        lyricsLayer.Margin = new Thickness(0, -TitleBarHeight, 0, 0);
         Grid.SetColumn(lyricsLayer, 0);
         Grid.SetColumnSpan(lyricsLayer, 3);
         root.Children.Add(lyricsLayer);
@@ -705,7 +708,7 @@ internal sealed partial class PlayerWindow
         lyricsLayer.Children.Add(lyricsScrim);
         ApplyAppearanceMode();
 
-        Grid split = new Grid();
+        Grid split = new Grid { Margin = new Thickness(0, TitleBarHeight, 0, 122) };
         fullSideColumn = new ColumnDefinition { Width = new GridLength(440) };
         split.ColumnDefinitions.Add(fullSideColumn);
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -826,7 +829,7 @@ internal sealed partial class PlayerWindow
         };
         side.SizeChanged += delegate
         {
-            double size = Math.Max(160, Math.Min(380, Math.Min(side.ActualWidth, lyricsLayer.ActualHeight - 250)));
+            double size = Math.Max(160, Math.Min(380, Math.Min(side.ActualWidth, lyricsLayer.ActualHeight - 404)));
             art.Width = size;
             art.Height = size;
         };
@@ -1415,6 +1418,7 @@ internal sealed partial class PlayerWindow
             byte r = amoledBlack ? (byte)0x00 : (byte)0x11;
             byte g = amoledBlack ? (byte)0x00 : (byte)0x0E;
             byte b = amoledBlack ? (byte)0x00 : (byte)0x1B;
+            ShowGlassLight(glassCover);
             lyricsScrim.Background = new LinearGradientBrush(Color.FromArgb(topAlpha, r, g, b), Color.FromArgb(botAlpha, r, g, b), 90);
         }
     }

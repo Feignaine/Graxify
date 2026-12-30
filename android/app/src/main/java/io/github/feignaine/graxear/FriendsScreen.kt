@@ -65,7 +65,7 @@ private fun SignIn(state: AppState) {
     var email by rememberSaveable { mutableStateOf(account.email) }
     var code by rememberSaveable { mutableStateOf("") }
     val pending = account.pendingEmail
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp + LocalBarSpace.current)) {
         item {
             Icon(Icons.Filled.People, contentDescription = null, tint = GxLime, modifier = Modifier.size(44.dp))
             Text(tr("accEyebrow"), color = GxLimeText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
@@ -160,7 +160,7 @@ private fun FriendsList(state: AppState) {
         delay(450)
         account.search(query)
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + LocalBarSpace.current)) {
         item {
             MyProfileHeader(state)
             OutlinedTextField(
@@ -239,7 +239,7 @@ private fun Faint(text: String) = Text(text, color = GxMuted, fontSize = 13.sp, 
 private fun PersonRow(state: AppState, person: Person, following: Boolean?, followed: () -> Unit) {
     val account = state.account
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(10.dp)).background(GxCard)
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).glassCard(16.dp)
             .clickable { account.openProfile(person.handle) }.padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

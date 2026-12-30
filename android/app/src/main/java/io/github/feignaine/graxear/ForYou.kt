@@ -1,5 +1,14 @@
 package io.github.feignaine.graxear
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -331,7 +340,7 @@ fun ForYouScreen(state: AppState) {
     val friends = state.social.friendsNow
     val recent = remember(version, state.library, state.recentYouTube) { recentSongs(state, log) }
     val newUser = log.isEmpty() && state.recentYouTube.isEmpty()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp + LocalBarSpace.current)) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -430,7 +439,7 @@ private fun MoodGrid(state: AppState) {
 
 @Composable
 private fun Welcome(state: AppState) {
-    Column(Modifier.padding(20.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(GxPanel).padding(24.dp)) {
+    Column(Modifier.padding(20.dp).fillMaxWidth().glassCard(22.dp).padding(24.dp)) {
         Text(tr("fyWelcome"), color = GxText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         Text(tr("fyWelcomeText"), color = GxMuted, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
         Button(
@@ -574,7 +583,7 @@ fun RecapScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("fyRecap"), state, back = true)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = LocalBarSpace.current), horizontalAlignment = Alignment.CenterHorizontally) {
             ChoiceChips(listOf(tr("fyThisMonth"), tr("fyThisYear")), if (year) 1 else 0) { year = it == 1 }
             Spacer(Modifier.height(12.dp))
             if (data.plays == 0) {
@@ -974,17 +983,63 @@ fun sharePicture(context: Context, name: String, bitmap: Bitmap) {
 
 // ───── The bar at the bottom ─────
 
+/** The mini player and the menu: two floating sheets of glass, or one when the mini player is joined with the menu. */
+@Composable
+fun GlassBars(state: AppState) {
+    val store = state.store
+    val playing = state.player.current != null
+    // A tinted mini player takes the colour of the playing bar.
+    val dark = LocalPalette.current.dark
+    val tint = if (store.miniTinted) lerp(LocalBarColor.current, if (dark) Color.Black else Color.White, 0.6f) else null
+    Column(
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val width = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+        if (store.miniFloating) {
+            if (playing) GlassSheet(width, 24.dp, tint) { MiniPlayer(state) }
+            GlassSheet(width, 31.dp) { BottomNav(state) }
+        } else GlassSheet(width, 30.dp, tint) {
+            Column {
+                if (playing) MiniPlayer(state)
+                BottomNav(state)
+            }
+        }
+    }
+}
+
 @Composable
 fun BottomNav(state: AppState) {
     val top = state.stack.lastOrNull { it != Screen.Player }
     val selected = if (top == Screen.Search) 1 else when (state.section) { 0 -> 0; 2 -> 3; else -> 2 }
     val items = listOf(Icons.Filled.Home to tr("fyHome"), Icons.Filled.Search to tr("search"), Icons.Filled.LibraryMusic to tr("fyLibrary"),
         Icons.Filled.People to tr("accPage"))
-    Row(Modifier.fillMaxWidth().background(GxBg).navigationBarsPadding().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The drop under the chosen page flows to the next one: its leading edge moves faster than the one behind.
+    val previous = remember { intArrayOf(selected) }
+    val right = selected >= previous[0]
+    SideEffect { previous[0] = selected }
+    val fast = spring<Float>(dampingRatio = 0.72f, stiffness = 520f)
+    val slow = spring<Float>(dampingRatio = 0.82f, stiffness = 190f)
+    val start by animateFloatAsState(selected.toFloat(), if (right) slow else fast, label = "start")
+    val end by animateFloatAsState(selected + 1f, if (right) fast else slow, label = "end")
+    val drop = GxLimeDark
+    val edge = glassEdge()
+    Row(
+        Modifier.fillMaxWidth().height(62.dp).padding(5.dp).drawBehind {
+            val cell = size.width / items.size
+            val area = Size(kotlin.math.abs(end - start) * cell, size.height)
+            val at = Offset(minOf(start, end) * cell, 0f)
+            val corner = CornerRadius(size.height / 2)
+            drawRoundRect(drop, at, area, corner)
+            drawRoundRect(edge, at, area, corner, style = Stroke(1.dp.toPx()), alpha = 0.7f)
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         items.forEachIndexed { i, (icon, label) ->
             val on = i == selected
             Column(
-                Modifier.weight(1f).fillMaxSize().clickable {
+                Modifier.weight(1f).fillMaxSize().clip(CircleShape).clickable {
                     if (i == 1) {
                         state.open(Screen.Search)
                     } else {
@@ -996,8 +1051,8 @@ fun BottomNav(state: AppState) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = if (on) GxText else GxMuted, modifier = Modifier.size(24.dp))
-                Text(label, color = if (on) GxText else GxMuted, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                Icon(icon, contentDescription = null, tint = if (on) GxLimeText else GxMuted, modifier = Modifier.size(23.dp))
+                Text(label, color = if (on) GxLimeText else GxMuted, fontSize = 11.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                     textAlign = TextAlign.Center, maxLines = 1)
             }
         }

@@ -1,6 +1,6 @@
 # Spotify Web Player: plan (not built)
 
-Goal: sign in to Spotify inside Graxify and play through Spotify's own web player, as Velune does on Android. Nothing described here is in Graxify yet. What exists today is the Spotify **playlist import**, which finds the songs on YouTube Music.
+Goal: sign in to Spotify inside Graxify and play through Spotify's own web player. Nothing described here is in Graxify yet. What exists today is the Spotify **playlist import**, which finds the songs on YouTube Music.
 
 ## What makes it hard
 

@@ -47,7 +47,7 @@ fun AppearanceScreen(state: AppState) {
     val store = state.store
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("appearance"), state, back = true)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalBarSpace.current)) {
             SectionHeading(tr("themeHeading"))
             val modes = listOf("system", "light", "dark", "black")
             SettingRow(tr("theme"), below = {

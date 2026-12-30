@@ -77,7 +77,7 @@ private fun JamStart(state: AppState) {
     val store = state.store
     val keyboard = LocalSoftwareKeyboardController.current
     var codeText by rememberSaveable { mutableStateOf("") }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 16.dp + LocalBarSpace.current)) {
         item {
             Icon(Icons.Filled.Groups, contentDescription = null, tint = GxLime, modifier = Modifier.size(44.dp))
             Text(tr("jamEyebrow"), color = GxLimeText, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
@@ -167,11 +167,11 @@ private fun JamRoom(state: AppState) {
         searching = false
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp + LocalBarSpace.current)) {
         item {
             Column(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                    .clip(RoundedCornerShape(16.dp)).background(GxCard).padding(16.dp),
+                    .glassCard(20.dp).padding(16.dp),
             ) {
                 if (jam.status != "connected") {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 10.dp)) {
@@ -350,7 +350,7 @@ private fun JamSongRow(
     actions: @Composable () -> Unit,
 ) {
     Row(
-        Modifier.fillMaxWidth().background(if (highlighted) GxLimeDark else GxBg).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().background(if (highlighted) GxLimeDark else androidx.compose.ui.graphics.Color.Transparent).clickable(onClick = onClick)
             .padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

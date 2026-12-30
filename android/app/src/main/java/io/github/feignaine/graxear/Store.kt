@@ -168,11 +168,11 @@ class Store(context: Context) {
         private set
     var barTint by mutableStateOf(loadTint(Keys.BAR_TINT))
         private set
-    var miniFloating by mutableStateOf(prefs.getBoolean(Keys.MINI_FLOATING, false))
+    var miniFloating by mutableStateOf(prefs.getBoolean(Keys.MINI_FLOATING, true))
         private set
     var miniTinted by mutableStateOf(prefs.getBoolean(Keys.MINI_TINTED, false))
         private set
-    var playerLook by mutableStateOf(prefs.getString(Keys.PLAYER_LOOK, null) ?: "classic")
+    var playerLook by mutableStateOf(prefs.getString(Keys.PLAYER_LOOK, null) ?: "immersive")
         private set
 
     private fun loadTint(key: String): Tint {
