@@ -87,6 +87,8 @@ expect_song() {
 }
 has() { if log | grep -F "page=$1 " | grep -qF "$2"; then pass "$3"; else fail "$3"; fi; }
 adb install -r fakecall.apk
+# A song counts as heard after 30 seconds.
+sleep 35; adb shell input keyevent 87; sleep 4
 adb shell am force-stop $PKG
 car car
 sleep 6
