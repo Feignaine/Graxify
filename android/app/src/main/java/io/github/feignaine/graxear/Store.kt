@@ -161,7 +161,7 @@ class Store(context: Context) {
     var themeTint by mutableStateOf(loadTint(Keys.THEME_TINT))
         private set
     /** One of [BarStyles]. */
-    var barStyle by mutableStateOf(prefs.getString(Keys.BAR_STYLE, null) ?: "classic")
+    var barStyle by mutableStateOf(prefs.getString(Keys.BAR_STYLE, null) ?: "thin")
         private set
     /** "theme", "cover" or "custom". */
     var barColor by mutableStateOf(prefs.getString(Keys.BAR_COLOR, null) ?: "theme")

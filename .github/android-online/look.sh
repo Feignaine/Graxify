@@ -55,7 +55,16 @@ ui tap Search
 sleep 2
 ui shot 07-search
 adb shell input keyevent 4
+sleep 1
+ui tap Library
+ui tab Playlists
+ui shot 07b-playlists
+ui tap "Add to Library"
+sleep 1
+ui shot 07c-add
 adb shell input keyevent 4
+sleep 1
+ui tab All
 ui tap Friends
 sleep 1
 ui shot 08-friends

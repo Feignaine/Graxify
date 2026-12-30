@@ -114,8 +114,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -138,8 +137,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -298,7 +295,7 @@ fun HomeScreen(state: AppState) {
     val scope = rememberCoroutineScope()
     val tabStates = rememberSaveableStateHolder()
     if (state.homeTab == 7) {
-        state.homeTab = 0
+        state.homeTab = LibraryAll
         state.section = 2
     }
     if (state.section == 0) return tabStates.SaveableStateProvider("forYou") { ForYouScreen(state) }
@@ -310,29 +307,21 @@ fun HomeScreen(state: AppState) {
     }
     Column(Modifier.fillMaxSize()) {
         TopBar(tr("fyLibrary"), state, back = false) {
+            LibraryAddMenu(state)
             IconButton(onClick = { state.open(Screen.Search) }) { Icon(Icons.Filled.Search, contentDescription = tr("search")) }
             IconButton(onClick = { state.open(Screen.Settings) }) { Icon(Icons.Filled.Settings, contentDescription = tr("settings")) }
         }
         // Songs online are found with Search, so the Library has no tab of its own for them (4 is no longer used).
-        if (state.homeTab == 4) state.homeTab = 0
-        val tabs = listOf(0 to tr("tabAlbums"), 1 to tr("tabArtists"), 2 to tr("tabSongs"), 3 to tr("tabPlaylists"), 5 to tr("tabRadio"), 6 to tr("tabJam"))
-        ScrollableTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == state.homeTab }.coerceAtLeast(0), containerColor = Color.Transparent, contentColor = GxLime, edgePadding = 8.dp, divider = {}) {
-            tabs.forEach { (i, label) ->
-                Tab(
-                    selected = state.homeTab == i,
-                    onClick = { state.homeTab = i },
-                    text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    selectedContentColor = GxLime,
-                    unselectedContentColor = GxMuted,
-                )
-            }
-        }
+        if (state.homeTab == 4) state.homeTab = LibraryAll
+        LibraryChips(state)
         val library = state.library
         val collectionTab = state.homeTab < 3
         // Each tab keeps its own scroll position when switching tabs.
         tabStates.SaveableStateProvider("tab" + state.homeTab) { when {
             state.homeTab == 5 -> RadioTab(state)
             state.homeTab == 6 -> JamTab(state)
+            state.homeTab == LibraryAll -> LibraryList(state, all = true)
+            state.homeTab == 3 -> LibraryList(state, all = false)
             library.songs.isEmpty() && collectionTab && (state.loading || !state.loaded || state.serverBusy) -> Centered {
                 CircularProgressIndicator(color = GxLime)
                 Text(tr("loading"), color = GxMuted, modifier = Modifier.padding(top = 16.dp))
@@ -363,8 +352,7 @@ fun HomeScreen(state: AppState) {
             else -> when (state.homeTab) {
                 0 -> AlbumGrid(state, library.albums)
                 1 -> ArtistList(state)
-                2 -> SongList(state, library.songsByTitle)
-                else -> PlaylistList(state)
+                else -> SongList(state, library.songsByTitle)
             }
         } }
     }
@@ -425,68 +413,6 @@ fun SongList(state: AppState, songs: List<Song>) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + LocalBarSpace.current)) {
         itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
             SongRow(state, song, onClick = { state.player.play(songs, index) })
-        }
-    }
-}
-
-@Composable
-fun PlaylistList(state: AppState) {
-    val library = state.library
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 6.dp, bottom = 6.dp + LocalBarSpace.current)) {
-        item {
-            PlaylistRow(Icons.Filled.Add, tr("newPlaylist"), null) { state.newPlaylistRequest = emptyList() }
-        }
-        val status = state.importStatus
-        if (status != null) {
-            item { PlaylistRow(Icons.Filled.Sync, tr("importRunning"), status) {} }
-        } else {
-            item { PlaylistRow(Icons.Filled.Link, tr("importLink"), tr("importLinkHint")) { state.importLinkRequest = true } }
-            item {
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) state.importFile(uri) }
-                PlaylistRow(Icons.Filled.UploadFile, tr("importFile"), tr("importFileHint")) {
-                    picker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
-                }
-            }
-            item {
-                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> state.importHistory(uris) }
-                PlaylistRow(Icons.Filled.History, tr("importHistory"), tr("importHistoryHint")) {
-                    picker.launch(arrayOf("application/json", "text/*", "application/zip", "application/csv", "application/octet-stream"))
-                }
-            }
-        }
-        item {
-            val count = state.store.favorites.count { state.songByPath(it) != null }
-            PlaylistRow(Icons.Filled.Favorite, tr("favorites"), trf("songCount", count)) { state.open(Screen.Favorites) }
-        }
-        item {
-            val count = state.savedPaths.count { state.songByPath(it) != null }
-            val busy = state.saving.size
-            PlaylistRow(Icons.Filled.DownloadDone, tr("downloads"), trf("songCount", count) + if (busy > 0) " · " + tr("downloading") else "") {
-                state.open(Screen.Downloads)
-            }
-        }
-        items(state.store.playlists, key = { it.id }) { playlist ->
-            val count = playlist.paths.count { state.songByPath(it) != null }
-            PlaylistRow(if (playlist.collab) Icons.Filled.People else Icons.AutoMirrored.Filled.QueueMusic, playlist.name, trf("songCount", count)) {
-                state.open(Screen.PlaylistPage(playlist.id))
-            }
-        }
-        if (state.store.playlists.isEmpty()) item { Hint(tr("noPlaylists")) }
-    }
-}
-
-@Composable
-private fun PlaylistRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String?, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(GxCard), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = GxLime)
-        }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(title, color = GxText, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (detail != null) Text(detail, color = GxMuted, fontSize = 12.5.sp)
         }
     }
 }
@@ -753,6 +679,7 @@ private fun SongCollection(
         item {
             CollectionHeader(
                 cover = songs.firstOrNull()?.artworkUri,
+                art = { CollectionArt(songs, it) },
                 title = title,
                 subtitle = null,
                 detail = trf("songCount", songs.size) + " · " + formatTime(songs.sumOf { it.durationMs }),
@@ -834,7 +761,6 @@ fun PlaylistDialogs(state: AppState) {
 @Composable
 fun SearchScreen(state: AppState) {
     // One search for everything: songs online to stream (YouTube Music, or Audius / Jamendo), and matches on this phone.
-    val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val library = state.library
     LaunchedEffect(state.ytQuery) {
@@ -863,23 +789,15 @@ fun SearchScreen(state: AppState) {
             trailingIcon = {
                 if (state.ytQuery.isNotEmpty()) IconButton(onClick = { state.ytQuery = "" }) { Icon(Icons.Filled.Close, contentDescription = tr("clearSearch")) }
             },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus),
+            shape = RoundedCornerShape(50),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = GxCard, unfocusedContainerColor = GxCard, focusedBorderColor = GxLime, unfocusedBorderColor = GxFaint,
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        LaunchedEffect(Unit) {
-            delay(100)
-            try {
-                focus.requestFocus()
-            } catch (e: IllegalStateException) {
-            }
-        }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("youtube" to "YouTube Music", "audius" to "Audius", "jamendo" to "Jamendo").forEach { (key, name) ->
-                FilterChip(
-                    selected = state.onlineSource == key,
-                    onClick = { state.changeOnlineSource(key) },
-                    label = { Text(name) },
-                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = GxLimeDark, selectedLabelColor = GxLimeText, labelColor = GxText),
-                )
+                GlassChip(name, state.onlineSource == key) { state.changeOnlineSource(key) }
             }
         }
         val q = state.ytQuery.trim()
@@ -929,9 +847,7 @@ fun SearchScreen(state: AppState) {
                         }
                     }
                 }
-                if (recent.isEmpty()) {
-                    if (queries.isEmpty()) item { Hint(tr("ytIntro")) }
-                } else {
+                if (recent.isNotEmpty()) {
                     item {
                         Row(
                             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
@@ -945,7 +861,7 @@ fun SearchScreen(state: AppState) {
                             }
                         }
                     }
-                    itemsIndexed(recent, key = { _, song -> "recent:" + song.path }) { _, song ->
+                    itemsIndexed(recent.take(6), key = { _, song -> "recent:" + song.path }) { _, song ->
                         SongRow(
                             state,
                             song,
@@ -954,6 +870,7 @@ fun SearchScreen(state: AppState) {
                         )
                     }
                 }
+                item { MoodGrid(state, tr("browseAll")) }
                 return@LazyColumn
             }
             if (local.isNotEmpty()) {

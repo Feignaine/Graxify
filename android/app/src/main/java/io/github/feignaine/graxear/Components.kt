@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -279,35 +280,36 @@ fun CollectionHeader(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     more: (@Composable () -> Unit)? = null,
+    art: (@Composable (Modifier) -> Unit)? = null,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         if (cover != null) {
-            Cover(cover, Modifier.fillMaxWidth(0.62f).widthIn(max = 320.dp).aspectRatio(1f), 14.dp)
-            Spacer(Modifier.height(16.dp))
+            val size = Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(0.62f).widthIn(max = 320.dp).aspectRatio(1f)
+            if (art != null) art(size.clip(RoundedCornerShape(14.dp))) else Cover(cover, size, 14.dp)
+            Spacer(Modifier.height(18.dp))
         }
-        Text(title, color = GxText, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        Text(title, color = GxText, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         if (subtitle != null) {
             Text(
                 subtitle,
-                color = GxLimeText,
+                color = GxText,
                 fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp).then(if (onSubtitle != null) Modifier.clickable(onClick = onSubtitle) else Modifier),
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 6.dp).then(if (onSubtitle != null) Modifier.clickable(onClick = onSubtitle) else Modifier),
             )
         }
         if (detail.isNotEmpty()) Text(detail, color = GxMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        Row(Modifier.padding(top = 16.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onPlay, colors = ButtonDefaults.buttonColors(containerColor = GxLime, contentColor = GxOnLime)) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
-                Text(tr("play"), fontWeight = FontWeight.SemiBold)
-            }
-            OutlinedButton(onClick = onShuffle) {
-                Icon(Icons.Filled.Shuffle, contentDescription = null, tint = GxText)
-                Spacer(Modifier.width(6.dp))
-                Text(tr("shuffle"), color = GxText)
-            }
+        // What you do with the songs on the left, the big round Play on the right.
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             more?.invoke()
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onShuffle, modifier = Modifier.size(52.dp)) {
+                Icon(Icons.Filled.Shuffle, contentDescription = tr("shuffle"), tint = GxText, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(56.dp).clip(CircleShape).background(GxLime).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = tr("play"), tint = GxOnLime, modifier = Modifier.size(32.dp))
+            }
         }
     }
 }

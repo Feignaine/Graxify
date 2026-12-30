@@ -74,7 +74,7 @@ class AppState(val context: Context, private val scope: CoroutineScope) {
         private set
 
     val stack = mutableStateListOf<Screen>(Screen.Home)
-    var homeTab by mutableIntStateOf(0)
+    var homeTab by mutableIntStateOf(LibraryAll)
     /** The bar at the bottom: 0 Home, 1 Library, 2 Friends. */
     var section by mutableIntStateOf(0)
 

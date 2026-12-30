@@ -32,6 +32,7 @@ import android.text.TextUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -350,6 +351,7 @@ fun ForYouScreen(state: AppState) {
                 IconButton(onClick = { state.open(Screen.Settings) }) { Icon(Icons.Filled.Settings, contentDescription = tr("settings"), tint = GxText) }
             }
         }
+        item { HomeChips(state) }
         if (newUser) item { Welcome(state) } else item { QuickTiles(state) }
         if (friends.isNotEmpty()) item {
             Shelf(tr("soFriends")) { items(friends, key = { it.optString("handle") }) { FriendCard(state, it) } }
@@ -415,10 +417,24 @@ private fun FeedTile(card: FeedCard, kind: String, index: Int, onClick: () -> Un
     }
 }
 
+/** The other ways to listen, and bringing playlists along, one tap from the first page. */
+@Composable
+private fun HomeChips(state: AppState) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GlassChip(tr("importShort"), false) { state.importLinkRequest = true }
+        GlassChip(tr("tabRadio"), false) { state.homeTab = 5; state.section = 1 }
+        GlassChip(tr("tabJam"), false) { state.homeTab = 6; state.section = 1 }
+        GlassChip(tr("downloads"), false) { state.open(Screen.Downloads) }
+    }
+}
+
 /** Moods to start from, two to a row. */
 @Composable
-private fun MoodGrid(state: AppState) {
-    Text(tr("hfMoods"), color = GxText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp))
+fun MoodGrid(state: AppState, title: String = tr("hfMoods")) {
+    Text(title, color = GxText, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 22.dp, bottom = 10.dp))
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         HomeFeed.Moods.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -426,8 +442,9 @@ private fun MoodGrid(state: AppState) {
                     val name = tr(mood.key)
                     val tint = Color(mood.tint)
                     Box(
-                        Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(10.dp))
-                            .background(Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0.55f))))
+                        Modifier.weight(1f).height(72.dp).clip(RoundedCornerShape(14.dp))
+                            .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.5f))))
+                            .border(1.dp, glassEdge(), RoundedCornerShape(14.dp))
                             .clickable { state.feed.playMood(mood, name) }.padding(horizontal = 14.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) { Text(name, color = Color(0xFFF2F2F4), fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
@@ -458,10 +475,9 @@ private fun QuickTiles(state: AppState) {
     // Songs on the phone (FLAC, Hi-Res for a DAC or IEMs) stay one tap away, in the Library.
     if (state.library.songs.any { !it.remote }) tiles += Triple(tr("hfHiRes"), @Composable { TileIcon(Icons.Filled.LibraryMusic) }, { state.section = 1; state.homeTab = 2 })
     state.store.playlists.take(4).forEach { playlist ->
-        val cover = playlist.paths.firstNotNullOfOrNull { state.songByPath(it)?.artworkUri }
+        val songs = playlist.paths.mapNotNull { state.songByPath(it) }
         tiles += Triple(playlist.name, @Composable {
-            if (cover != null) Cover(cover, Modifier.fillMaxSize(), 0.dp)
-            else TileIcon(if (playlist.collab) Icons.Filled.People else Icons.AutoMirrored.Filled.QueueMusic)
+            CollectionArt(songs, Modifier.fillMaxSize(), if (playlist.collab) Icons.Filled.People else Icons.AutoMirrored.Filled.QueueMusic)
         }, { state.open(Screen.PlaylistPage(playlist.id)) })
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -469,7 +485,7 @@ private fun QuickTiles(state: AppState) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { (title, art, open) ->
                     Row(
-                        Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(8.dp)).background(GxCard).clickable(onClick = open),
+                        Modifier.weight(1f).height(56.dp).glassCard(12.dp).clickable(onClick = open),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(56.dp).background(GxLimeDark), contentAlignment = Alignment.Center) { art() }
