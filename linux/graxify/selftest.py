@@ -56,6 +56,18 @@ class SelfTest:
         self.results.append({"name": name, "ok": bool(ok), "detail": str(detail)})
         print("%s  %s  %s" % ("PASS" if ok else "FAIL", name, detail), flush=True)
 
+    @staticmethod
+    def page_is_dark(window):
+        """Reads an empty strip of the page off the real screen: light text needs a dark window whatever the theme."""
+        from gi.repository import Gdk
+        width, height = window.get_allocated_width(), window.get_allocated_height()
+        pixbuf = Gdk.pixbuf_get_from_window(window.get_window(), width // 2, height * 2 // 3, 20, 20)
+        if pixbuf is None:
+            return False, "no picture"
+        color = tuple(pixbuf.get_pixels()[:3])
+        luma = 0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]
+        return luma < 90, "colour %s" % (color,)
+
     def shot(self, name, window=None):
         """Photographs the whole (virtual) screen with ImageMagick, so menus and popovers are included."""
         path = os.path.join(self.folder, name + ".png")
@@ -154,6 +166,7 @@ class SelfTest:
         self.check("seek", 1.9 < player.position() < 3.2 and player.index == 1, "%.2f s in song %d" % (player.position(), player.index))
         player._load = original_load
         self.shot("03-playing")
+        self.check("the page is dark behind the text", *self.page_is_dark(win))
 
         win.show_equalizer()
         yield 0.8

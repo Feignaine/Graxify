@@ -156,10 +156,14 @@ class Light:
             height = bottom[1] - y
             border = window.get_border_width()
             width, height = width + 2 * border, height + border
+        # Without a compositor the window has a plain frame instead of a shadow, and the light fills that too.
+        solid = window.get_style_context().has_class("solid-csd")
+        if solid:
+            x, y, width, height = 0, 0, window.get_allocated_width(), window.get_allocated_height()
         context.save()
         state = window.get_window().get_state() if window.get_window() else 0
         filled = state & (Gdk.WindowState.MAXIMIZED | Gdk.WindowState.FULLSCREEN | Gdk.WindowState.TILED)
-        if bar is not None and not filled:
+        if bar is not None and not filled and not solid:
             radius = 9
             context.new_sub_path()
             context.arc(x + width - radius, y + radius, radius, -math.pi / 2, 0)

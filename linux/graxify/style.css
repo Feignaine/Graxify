@@ -657,6 +657,21 @@ window.gx-glass, .gx-glass .gx-content, .gx-glass .gx-content scrolledwindow, .g
     background-image: none;
 }
 
+/* The theme paints this over the light: a pale sheet on desktops without a compositor. */
+window.gx-glass decoration {
+    background-color: transparent;
+    background-image: none;
+}
+
+window.gx-glass.solid-csd decoration {
+    border-color: alpha(#ffffff, 0.12);
+    box-shadow: none;
+}
+
+window.gx-glass.gx-amoled.solid-csd decoration {
+    background-color: #000000;
+}
+
 window.gx-glass.gx-amoled {
     background-color: #000000;
 }
