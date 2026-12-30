@@ -106,7 +106,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           disable-animations: true
-          script: bash .github/android-online/run.sh
+          script: bash .github/android-online/${{ github.event_name == 'workflow_dispatch' && 'widget' || 'run' }}.sh
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -20,7 +20,8 @@ home() {
   done
   is_home || { adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 2; }
 }
-tab() { ui tab "$1"; }
+# The tabs are inside Library.
+tab() { ui tap Library; ui tab "$1"; }
 expect_playing() {
   local state=""
   for _ in $(seq 1 20); do
@@ -128,38 +129,6 @@ done
 call video
 expect_state 2 "setting on: another app's video still pauses the music"
 call end 1
-adb shell am start -W -n $PKG/.MainActivity > /dev/null
-sleep 2
-
-echo "== Widget =="
-# The helper app shows the widget like a home screen does; its buttons are really tapped.
-adb shell appwidget grantbind --package io.github.feignaine.fakecall --user 0
-adb shell input keyevent 126
-expect_playing "song before the widget"
-call widget 4
-ui wait "~Cloud Song" 15
-ui shot 12-widget-playing
-ui tap Pause
-sleep 2
-expect_state 2 "the widget pauses the music"
-ui tap Play
-expect_playing "music after the widget's play button"
-before=$(now_playing)
-ui tap "Next song"
-sleep 3
-if [ -n "$before" ] && [ "$(now_playing)" != "$before" ]; then pass "the widget goes to the next song"; else fail "the widget stayed on '$before'"; fi
-expect_playing "next song from the widget"
-# Graxify is closed from Recents: the widget starts it again with the last queue.
-ui tap Pause
-sleep 2
-adb shell am stop-service -n $PKG/.PlaybackService > /dev/null 2>&1
-adb shell am kill $PKG
-sleep 2
-ui tap Play
-expect_playing "music started by the widget alone"
-sleep 5
-expect_state 3 "music started by the widget keeps playing"
-ui shot 13-widget-restarted
 adb shell am start -W -n $PKG/.MainActivity > /dev/null
 sleep 2
 
