@@ -708,7 +708,7 @@ internal sealed partial class PlayerWindow
         lyricsLayer.Children.Add(lyricsScrim);
         ApplyAppearanceMode();
 
-        Grid split = new Grid { Margin = new Thickness(0, TitleBarHeight, 0, 122) };
+        Grid split = new Grid { Margin = new Thickness(0, TitleBarHeight, 0, TransportHeight) };
         fullSideColumn = new ColumnDefinition { Width = new GridLength(440) };
         split.ColumnDefinitions.Add(fullSideColumn);
         split.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });

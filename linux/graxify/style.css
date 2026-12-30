@@ -313,7 +313,7 @@ window.gx-window, .gx-settings, .gx-content, .gx-content scrolledwindow, .gx-con
 }
 
 .gx-playlists-heading {
-    padding: 18px 10px 4px 20px;
+    padding: 12px 10px 6px 20px;
 }
 
 .gx-sidebar-heading {
@@ -832,6 +832,39 @@ popover, popover.background, menu, .menu, .context-menu {
 
 menuitem {
     border-radius: 8px;
+}
+
+/* The library in the sidebar: rows with a picture. */
+.gx-nav row.gx-library-row {
+    margin: 1px 6px;
+    padding: 5px 8px;
+}
+
+.gx-library-heading {
+    font-size: 15px;
+    font-weight: bold;
+}
+
+.gx-library-name {
+    font-weight: 600;
+}
+
+.gx-art {
+    border-radius: 8px;
+    color: #ffffff;
+}
+
+.gx-art-liked {
+    background-image: linear-gradient(135deg, #4b3fa0, #a99cee);
+}
+
+.gx-art-downloads {
+    background-image: linear-gradient(135deg, #1f5f5b, #5ca096);
+}
+
+.gx-art-plain {
+    background-color: alpha(#ffffff, 0.10);
+    color: @gx_lime;
 }
 
 /* Room between an icon and the words next to it. */

@@ -223,6 +223,11 @@ internal sealed partial class PlayerWindow
                 AddShape(canvas, 2, true, "M6,6.6 L6,17.4 L14.6,12 Z");
                 AddShape(canvas, 2.4, false, "M18.4,6.6 V17.4");
                 break;
+            case "volume":
+            case "muted":
+                AddShape(canvas, 1.8, true, "M4,9.6 H7.4 L11.6,6 V18 L7.4,14.4 H4 Z");
+                AddShape(canvas, 1.8, false, name == "muted" ? "M15.4,9.6 L20.2,14.4 M20.2,9.6 L15.4,14.4" : "M15,9.2 A4,4 0 0 1 15,14.8 M17.6,6.6 A7.6,7.6 0 0 1 17.6,17.4");
+                break;
             case "shuffle":
                 AddShape(canvas, 1.9, false, "M3,7 H6.2 C11.2,7 11.8,17 16.8,17 H20.4 M3,17 H6.2 C8.2,17 9.4,15.6 10.3,13.9 M12.7,10.1 C13.6,8.4 14.8,7 16.8,7 H20.4 M17.8,4.3 L20.6,7 L17.8,9.7 M17.8,14.3 L20.6,17 L17.8,19.7");
                 break;

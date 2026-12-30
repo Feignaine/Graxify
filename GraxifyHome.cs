@@ -417,7 +417,11 @@ internal sealed partial class PlayerWindow
         foreach (PlaylistData playlist in playlists.Take(4))
         {
             PlaylistData chosen = playlist;
-            grid.Children.Add(QuickTile("≡", playlist.Name, "#2A2C3A", delegate { OpenPlaylist(chosen); }, delegate { PlayPlaylist(chosen, false); }));
+            FrameworkElement tile = QuickTile("", playlist.Name, "#2A2C3A", delegate { OpenPlaylist(chosen); }, delegate { PlayPlaylist(chosen, false); });
+            Border icon = (Border)((Grid)((Border)tile).Child).Children[0];
+            icon.Background = Brushes.Transparent;
+            icon.Child = PlaylistArt(chosen, 40, 9);
+            grid.Children.Add(tile);
         }
         return grid;
     }

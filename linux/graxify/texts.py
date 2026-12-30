@@ -108,6 +108,7 @@ EN = {
     "removeFromPlaylist": "Remove from playlist", "emptyPlaylistTitle": "This playlist is empty",
     "emptyPlaylist": "Right-click songs or albums and choose Add to playlist. Alt+Up / Alt+Down reorders, Delete removes.",
     "missingSongs": "%d not in the library", "importPlaylist": "Import a playlist",
+    "yourLibrary": "Your Library", "importSpotify": "Import from Spotify", "importLinkRow": "Paste a playlist link",
     "importLink": "From Spotify, YouTube, Apple Music…", "importFile": "From a file (M3U, CSV, TXT)…",
     "importFileFilter": "Playlists and song lists (M3U, CSV, TXT)", "importLinkTitle": "Import a playlist",
     "importLinkMessage": "Paste the link of a public playlist or album from Spotify, YouTube / YouTube Music or Apple Music. "
@@ -363,6 +364,7 @@ ID = {
     "removeFromPlaylist": "Hapus dari playlist", "emptyPlaylistTitle": "Playlist ini masih kosong",
     "emptyPlaylist": "Klik kanan lagu atau album lalu pilih Tambahkan ke playlist. Alt+Atas / Alt+Bawah mengubah urutan, Delete menghapus.",
     "missingSongs": "%d tidak ada di pustaka", "importPlaylist": "Impor playlist",
+    "yourLibrary": "Pustakamu", "importSpotify": "Impor dari Spotify", "importLinkRow": "Tempel link playlist",
     "importLink": "Dari Spotify, YouTube, Apple Music…", "importFile": "Dari file (M3U, CSV, TXT)…",
     "importFileFilter": "Playlist dan daftar lagu (M3U, CSV, TXT)", "importLinkTitle": "Impor playlist",
     "importLinkMessage": "Tempel link playlist atau album publik dari Spotify, YouTube / YouTube Music, atau Apple Music. "

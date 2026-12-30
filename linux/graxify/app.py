@@ -48,7 +48,7 @@ from .store import Paths, Settings  # noqa: E402
 from .tray import Tray, release_memory  # noqa: E402
 from .updates import Updates  # noqa: E402
 from .texts import t, tf  # noqa: E402
-from .views import (CoverGrid, SongTable, album_label, artist_label, collection_detail,  # noqa: E402
+from .views import (CoverGrid, SongTable, cover_image, album_label, artist_label, collection_detail,  # noqa: E402
                     empty_state, icon_button, label, menu_item, page_header, placeholder, popup, text_button)
 
 PACKAGE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -712,9 +712,15 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
     # ── Sidebar ──
 
     def _build_sidebar(self):
+        # Two sheets of glass: where to go, and below it the library.
+        sides = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        sides.set_size_request(256, -1)
+        top = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        top.get_style_context().add_class("gx-sidebar")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.get_style_context().add_class("gx-sidebar")
-        box.set_size_request(224, -1)
+        sides.pack_start(top, False, False, 0)
+        sides.pack_start(box, True, True, 0)
         logo = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         logo.get_style_context().add_class("gx-logo-row")
         icon = asset_icon(64)
@@ -722,7 +728,7 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
             pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(icon, 34, 34, True)
             logo.pack_start(Gtk.Image.new_from_pixbuf(pixbuf), False, False, 0)
         logo.pack_start(label("Graxify", "gx-logo"), False, False, 0)
-        box.pack_start(logo, False, False, 0)
+        top.pack_start(logo, False, False, 0)
 
         self.nav = Gtk.ListBox()
         self.nav.get_style_context().add_class("gx-nav")
@@ -732,19 +738,17 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
             ("albums", "media-optical-symbolic", t("albums")),
             ("artists", "system-users-symbolic", t("artists")),
             ("songs", "audio-x-generic-symbolic", t("songs")),
-            ("favorites", "graxify-heart-symbolic", t("favorites")),
-            ("downloads", "folder-download-symbolic", t("offPage")),
             ("jam", "network-workgroup-symbolic", "Jam"),
             ("friends", "avatar-default-symbolic", t("accPage")),
             ("queue", "view-list-symbolic", t("nowPlaying")),
         ):
             self.nav.add(self._nav_row(key, icon_name, text))
         self.nav.connect("row-activated", lambda _list, row: self.show_root(row.key))
-        box.pack_start(self.nav, False, False, 0)
+        top.pack_start(self.nav, False, False, 0)
 
         heading = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
         heading.get_style_context().add_class("gx-playlists-heading")
-        heading.pack_start(label(t("playlists"), "gx-sidebar-heading"), True, True, 0)
+        heading.pack_start(label(t("yourLibrary"), "gx-library-heading"), True, True, 0)
         import_button = icon_button("document-open-symbolic", t("importPlaylist"), None)
         import_button.connect("clicked", lambda button: popup(self, self.import_menu(), widget=button))
         heading.pack_start(import_button, False, False, 0)
@@ -752,7 +756,7 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
         box.pack_start(heading, False, False, 0)
         self.playlist_list = Gtk.ListBox()
         self.playlist_list.get_style_context().add_class("gx-nav")
-        self.playlist_list.connect("row-activated", lambda _list, row: self.open_playlist(row.key[len("playlist:"):]))
+        self.playlist_list.connect("row-activated", self._library_row_activated)
         self.playlist_list.connect("button-press-event", self._playlist_pressed)
         scroller = Gtk.ScrolledWindow()
         scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
@@ -761,6 +765,38 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
         self.status = label("", "gx-status", wrap=True)
         box.pack_start(self.status, False, False, 0)
         self.refresh_playlists()
+        return sides
+
+    def _library_row_activated(self, _list, row):
+        if row.key.startswith("playlist:"):
+            self.open_playlist(row.key[len("playlist:"):])
+        elif row.key == "import":
+            self.import_link()
+        elif row.key != "none":
+            self.show_root(row.key)
+
+    def _library_row(self, key, art, name, detail):
+        """A row of the library: picture, name, and a quieter line below it."""
+        row = Gtk.ListBoxRow()
+        row.key = key
+        row.get_style_context().add_class("gx-library-row")
+        inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=11)
+        inner.pack_start(art, False, False, 0)
+        lines = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        lines.set_valign(Gtk.Align.CENTER)
+        lines.pack_start(label(name, "gx-library-name"), False, False, 0)
+        lines.pack_start(label(detail, "gx-muted gx-small"), False, False, 0)
+        inner.pack_start(lines, True, True, 0)
+        row.add(inner)
+        return row
+
+    def _icon_art(self, icon_name, css):
+        image = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.LARGE_TOOLBAR)
+        box = Gtk.EventBox()
+        box.get_style_context().add_class("gx-art")
+        box.get_style_context().add_class(css)
+        box.set_size_request(42, 42)
+        box.add(image)
         return box
 
     def _nav_row(self, key, icon_name, text):
@@ -776,11 +812,16 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
         for child in self.playlist_list.get_children():
             child.destroy()
         playlists = self.settings.playlists
+        self.playlist_list.add(self._library_row("favorites", self._icon_art("graxify-heart-symbolic", "gx-art-liked"), t("favorites"), "Playlist"))
+        self.playlist_list.add(self._library_row("downloads", self._icon_art("folder-download-symbolic", "gx-art-downloads"), t("offPage"), "Playlist"))
         for playlist in playlists:
-            self.playlist_list.add(self._nav_row("playlist:" + playlist["id"],
-                                                 "system-users-symbolic" if is_collab(playlist) else "view-list-bullet-symbolic",
-                                                 playlist["name"]))
+            tracks = self.playlist_tracks(playlist)
+            art = cover_image(self, tracks[0], 42, 8) if tracks else self._icon_art(
+                "system-users-symbolic" if is_collab(playlist) else "view-list-bullet-symbolic", "gx-art-plain")
+            self.playlist_list.add(self._library_row("playlist:" + playlist["id"], art, playlist["name"],
+                                                     "Playlist · " + tf("songCount", len(playlist["paths"]))))
         if not playlists:
+            self.playlist_list.add(self._library_row("import", self._icon_art("list-add-symbolic", "gx-art-plain"), t("importSpotify"), t("importLinkRow")))
             row = Gtk.ListBoxRow()
             row.key = "none"
             row.set_activatable(False)
@@ -909,6 +950,7 @@ class MainWindow(HomePage, LyricsButton, SleepButton, OfflinePage, ProfilePage, 
 
     def library_changed(self):
         """Rebuilds the open page (and, lazily, the pages behind it) after a scan."""
+        self.refresh_playlists()
         for entry in self.history[:-1]:
             if entry[2] is not None:
                 entry[2].destroy()

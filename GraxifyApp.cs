@@ -3660,6 +3660,9 @@ internal sealed partial class PlayerWindow : Window
     private MenuItem albumMenuQueue;
     private Slider seekSlider;
     private Slider volumeSlider;
+    private Button muteButton;
+    private double volumeBeforeMute = 0.75;
+    private const double TransportHeight = 108;
     private TextBox searchBox;
     private TextBlock searchHint;
     private TextBlock pageTitle;
@@ -4117,8 +4120,10 @@ internal sealed partial class PlayerWindow : Window
     {
         Grid root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(122) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(222) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(TransportHeight) });
+        ColumnDefinition sideColumn = new ColumnDefinition { Width = new GridLength(262) };
+        root.ColumnDefinitions.Add(sideColumn);
+        root.SizeChanged += delegate { sideColumn.Width = new GridLength(root.ActualWidth < 1200 ? 222 : 262); };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
         Content = BuildTitleBar(root);
@@ -4138,22 +4143,25 @@ internal sealed partial class PlayerWindow : Window
 
     private void BuildSidebar(Grid root)
     {
-        Border sidebar = new Border
-        {
-            Margin = new Thickness(GlassGap, 0, 0, 0),
-            Padding = new Thickness(16, 18, 16, 16)
-        };
-        Grid.SetRow(sidebar, 0);
-        Grid.SetColumn(sidebar, 0);
-        root.Children.Add(sidebar);
+        // Two sheets of glass: where to go, and below it the library.
+        DockPanel sides = new DockPanel { Margin = new Thickness(GlassGap, 0, 0, 0) };
+        Grid.SetRow(sides, 0);
+        Grid.SetColumn(sides, 0);
+        root.Children.Add(sides);
+        StackPanel menu = new StackPanel();
+        Border menuCard = new Border { Padding = new Thickness(12, 12, 12, 7), Child = menu };
+        MakeGlass(menuCard, 22);
+        DockPanel.SetDock(menuCard, Dock.Top);
+        sides.Children.Add(menuCard);
 
         DockPanel dock = new DockPanel();
-        sidebar.Child = dock;
+        Border sidebar = new Border { Margin = new Thickness(0, GlassGap, 0, 0), Padding = new Thickness(10, 12, 10, 12), Child = dock };
         MakeGlass(sidebar, 22);
+        sides.Children.Add(sidebar);
         StackPanel top = new StackPanel();
         DockPanel.SetDock(top, Dock.Top);
 
-        DockPanel brandRow = new DockPanel { Margin = new Thickness(0, 0, 0, 24) };
+        DockPanel brandRow = new DockPanel { Margin = new Thickness(2, 0, 0, 10) };
         settingsButton = MakeButton("⚙", "#211F29", "#B0ADB9", new Thickness(7, 2, 7, 3));
         settingsButton.FontSize = 15;
         settingsButton.Margin = new Thickness(4, 0, 0, 0);
@@ -4170,10 +4178,10 @@ internal sealed partial class PlayerWindow : Window
             Image brandLogo = new Image
             {
                 Source = logo,
-                Width = 40,
-                Height = 40,
+                Width = 34,
+                Height = 34,
                 Margin = new Thickness(-1, 0, 0, 0),
-                Clip = new RectangleGeometry(new Rect(0, 0, 40, 40), 10, 10)
+                Clip = new RectangleGeometry(new Rect(0, 0, 34, 34), 9, 9)
             };
             RenderOptions.SetBitmapScalingMode(brandLogo, BitmapScalingMode.HighQuality);
             brand.Children.Add(brandLogo);
@@ -4196,18 +4204,18 @@ internal sealed partial class PlayerWindow : Window
         // Just the logo: no name or slogan next to it, so the corner stays clean.
         brandSubtitle = MakeText("", 9, "#807D8A", null);
         brand.ToolTip = "Graxify";
-        top.Children.Add(brandRow);
-
-        top.Children.Add(MakeHomeButton());
-        sidebarHeading = MakeText("", 10, "#76737F", FontWeights.Bold);
-        sidebarHeading.Margin = new Thickness(4, 14, 0, 10);
-        top.Children.Add(sidebarHeading);
+        menu.Children.Add(brandRow);
+        menu.Children.Add(MakeHomeButton());
+        sidebarHeading = MakeText("", 15, "#E7E6EA", FontWeights.SemiBold);
+        sidebarHeading.Margin = new Thickness(6, 0, 0, 0);
+        sidebarHeading.VerticalAlignment = VerticalAlignment.Center;
         libraryButton = MakeButton("", "#26223A", "#D4CCF5", new Thickness(12, 9, 12, 9));
         libraryButton.HorizontalContentAlignment = HorizontalAlignment.Left;
         libraryButton.Click += delegate { SetLibraryMode("Library"); };
-        top.Children.Add(libraryButton);
-        favoritesButton = MakeButton("", "Transparent", "#DEDDE3", new Thickness(12, 9, 12, 9));
-        favoritesButton.HorizontalContentAlignment = HorizontalAlignment.Left;
+        menu.Children.Add(libraryButton);
+        favoritesButton = MakeButton("", "Transparent", "#DEDDE3", new Thickness(6));
+        favoritesButton.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        favoritesButton.Margin = new Thickness(0, 0, 0, 2);
         favoritesButton.Click += delegate { SetLibraryMode("Favorites"); };
         favoritesButton.DragOver += delegate(object sender, DragEventArgs args)
         {
@@ -4224,45 +4232,48 @@ internal sealed partial class PlayerWindow : Window
             RefreshTracks();
             SaveState();
         };
-        top.Children.Add(favoritesButton);
-        top.Children.Add(MakeOfflineButton());
         radioButton = MakeButton("", "Transparent", "#DEDDE3", new Thickness(12, 9, 12, 9));
         radioButton.HorizontalContentAlignment = HorizontalAlignment.Left;
         radioButton.Click += delegate { SetLibraryMode("Radio"); };
-        top.Children.Add(MakeYouTubeButton());
-        top.Children.Add(MakeJamButton());
-        top.Children.Add(MakeAccountButton());
-        top.Children.Add(radioButton);
+        menu.Children.Add(MakeYouTubeButton());
+        menu.Children.Add(MakeJamButton());
+        menu.Children.Add(MakeAccountButton());
+        menu.Children.Add(radioButton);
 
         // Playlists: heading with a + button, then a scrolling list that fills the free space.
-        Grid playlistHeader = new Grid { Margin = new Thickness(0, 18, 0, 6) };
+        Grid playlistHeader = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        playlistHeader.Children.Add(sidebarHeading);
         playlistHeading = MakeText("", 10, "#76737F", FontWeights.Bold);
         playlistHeading.Margin = new Thickness(4, 0, 0, 0);
         playlistHeading.VerticalAlignment = VerticalAlignment.Center;
-        playlistHeader.Children.Add(playlistHeading);
         newPlaylistButton = MakeButton("+", "Transparent", "#AFA2EC", new Thickness(9, 0, 9, 2));
         newPlaylistButton.FontSize = 17;
         newPlaylistButton.Margin = new Thickness(0);
         newPlaylistButton.HorizontalAlignment = HorizontalAlignment.Right;
         newPlaylistButton.Click += delegate
         {
-            ContextMenu menu = new ContextMenu { PlacementTarget = newPlaylistButton, Placement = PlacementMode.Bottom };
+            ContextMenu add = new ContextMenu { PlacementTarget = newPlaylistButton, Placement = PlacementMode.Bottom };
             MenuItem create = new MenuItem { Header = T("menuNewPlaylist") };
             create.Click += delegate { PromptNewPlaylist(null); };
             MenuItem import = new MenuItem { Header = T("menuImportPlaylist") };
             import.Click += delegate { ImportPlaylists(); };
             MenuItem link = new MenuItem { Header = T("menuImportLink") };
             link.Click += delegate { PromptPlaylistLink(); };
-            menu.Items.Add(create);
+            add.Items.Add(create);
             MenuItem history = new MenuItem { Header = T("menuImportHistory") };
             history.Click += delegate { ImportHistory(); };
-            menu.Items.Add(link);
-            menu.Items.Add(import);
-            menu.Items.Add(history);
-            menu.IsOpen = true;
+            add.Items.Add(link);
+            add.Items.Add(import);
+            add.Items.Add(history);
+            MenuItem folder = new MenuItem { Header = T("folderTip") };
+            folder.Click += delegate { ChooseMusicFolder(); };
+            add.Items.Add(folder);
+            add.IsOpen = true;
         };
         playlistHeader.Children.Add(newPlaylistButton);
         top.Children.Add(playlistHeader);
+        top.Children.Add(favoritesButton);
+        top.Children.Add(MakeOfflineButton());
 
         StackPanel bottom = new StackPanel();
         DockPanel.SetDock(bottom, Dock.Bottom);
@@ -5113,48 +5124,23 @@ internal sealed partial class PlayerWindow : Window
         Grid.SetRow(transport, 1);
         Grid.SetColumnSpan(transport, 3);
         root.Children.Add(transport);
-        Grid layout = new Grid();
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(22) });
-        layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        transport.Child = layout;
+        // The song on the left, the buttons over the seek bar in the middle, the sound on the right.
+        Grid controls = new Grid();
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.5, GridUnitType.Star), MaxWidth = 680 });
+        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        transport.Child = controls;
         MakeGlass(transport, 26);
-
-        Grid seekRow = new Grid();
-        Grid.SetRow(seekRow, 0);
-        layout.Children.Add(seekRow);
-        elapsedText = MakeText("0:00", 10, "#95939E", null);
-        elapsedText.VerticalAlignment = VerticalAlignment.Center;
-        seekRow.Children.Add(elapsedText);
-        seekSlider = new Slider { Minimum = 0, Maximum = 1, Value = 0, Margin = new Thickness(48, 0, 48, 0), Height = 18, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
-        seekRow.Children.Add(seekSlider);
-        durationText = MakeText("0:00", 10, "#95939E", null);
-        durationText.HorizontalAlignment = HorizontalAlignment.Right;
-        durationText.VerticalAlignment = VerticalAlignment.Center;
-        seekRow.Children.Add(durationText);
-        seekSlider.PreviewMouseLeftButtonDown += delegate { isSeeking = true; };
-        seekSlider.PreviewMouseLeftButtonUp += delegate
-        {
-            if (JamSeek(seekSlider.Value)) { }
-            else if (engine.IsActive) engine.Seek(TimeSpan.FromSeconds(seekSlider.Value));
-            isSeeking = false;
-        };
-
-        Grid controls = new Grid { Margin = new Thickness(0, 8, 0, 0) };
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetRow(controls, 1);
-        layout.Children.Add(controls);
 
         StackPanel trackInfo = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         Border smallArt = new Border
         {
-            Width = 42,
-            Height = 42,
-            CornerRadius = new CornerRadius(6),
+            Width = 56,
+            Height = 56,
+            CornerRadius = new CornerRadius(8),
             Background = MakeBrush("#2B2640"),
-            Margin = new Thickness(0, 0, 10, 0),
-            Clip = new RectangleGeometry(new Rect(0, 0, 42, 42), 10, 10)
+            Margin = new Thickness(0, 0, 13, 0),
+            Clip = new RectangleGeometry(new Rect(0, 0, 56, 56), 10, 10)
         };
         Grid smallGrid = new Grid();
         miniPlaceholder = MakeText("♫", 19, "#C2B7F2", null);
@@ -5170,10 +5156,10 @@ internal sealed partial class PlayerWindow : Window
         smallArt.MouseEnter += delegate { smallArt.ToolTip = TH("openPlayer"); };
         trackInfo.Children.Add(smallArt);
         StackPanel miniStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        miniTitle = MakeText("", 12, "#E7E6EA", FontWeights.SemiBold);
+        miniTitle = MakeText("", 13.5, "#E7E6EA", FontWeights.SemiBold);
         miniTitle.MaxWidth = 260;
         miniTitle.TextTrimming = TextTrimming.CharacterEllipsis;
-        miniArtist = MakeText("", 10, "#898792", null);
+        miniArtist = MakeText("", 11.5, "#A6A3B1", null);
         miniArtist.MaxWidth = 260;
         miniArtist.TextTrimming = TextTrimming.CharacterEllipsis;
         miniArtist.Margin = new Thickness(0, 3, 0, 0);
@@ -5182,9 +5168,31 @@ internal sealed partial class PlayerWindow : Window
         trackInfo.Children.Add(miniStack);
         controls.Children.Add(trackInfo);
 
-        StackPanel playback = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-        Grid.SetColumn(playback, 1);
-        controls.Children.Add(playback);
+        DockPanel middle = new DockPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 12, 0) };
+        Grid.SetColumn(middle, 1);
+        controls.Children.Add(middle);
+        Grid seekRow = new Grid();
+        DockPanel.SetDock(seekRow, Dock.Bottom);
+        middle.Children.Add(seekRow);
+        elapsedText = MakeText("0:00", 10, "#95939E", null);
+        elapsedText.VerticalAlignment = VerticalAlignment.Center;
+        seekRow.Children.Add(elapsedText);
+        seekSlider = new Slider { Minimum = 0, Maximum = 1, Value = 0, Margin = new Thickness(42, 0, 42, 0), Height = 18, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
+        seekRow.Children.Add(seekSlider);
+        durationText = MakeText("0:00", 10, "#95939E", null);
+        durationText.HorizontalAlignment = HorizontalAlignment.Right;
+        durationText.VerticalAlignment = VerticalAlignment.Center;
+        seekRow.Children.Add(durationText);
+        seekSlider.PreviewMouseLeftButtonDown += delegate { isSeeking = true; };
+        seekSlider.PreviewMouseLeftButtonUp += delegate
+        {
+            if (JamSeek(seekSlider.Value)) { }
+            else if (engine.IsActive) engine.Seek(TimeSpan.FromSeconds(seekSlider.Value));
+            isSeeking = false;
+        };
+
+        StackPanel playback = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5) };
+        middle.Children.Add(playback);
         shuffleButton = MakeButton("", "Transparent", "#898792", new Thickness(10, 5, 10, 5));
         shuffleButton.Content = PlayerIcon("shuffle", 20);
         shuffleButton.Click += delegate
@@ -5202,8 +5210,8 @@ internal sealed partial class PlayerWindow : Window
         playback.Children.Add(previousButton);
         playButton = MakeButton("", "#AFA2EC", "#1B1730", new Thickness(0));
         playButton.Content = PlayerIcon("play", 22);
-        playButton.Width = 44;
-        playButton.Height = 44;
+        playButton.Width = 40;
+        playButton.Height = 40;
         playButton.HorizontalContentAlignment = HorizontalAlignment.Center;
         playButton.Margin = new Thickness(6, 0, 6, 0);
         playButton.Template = MakeRoundTemplate();
@@ -5234,7 +5242,7 @@ internal sealed partial class PlayerWindow : Window
         eqButton = MakeButton("EQ", "#211F29", "#B0ADB9", new Thickness(11, 6, 11, 6));
         eqButton.FontSize = 10.5;
         eqButton.FontWeight = FontWeights.Bold;
-        eqButton.Margin = new Thickness(0, 0, 18, 0);
+        eqButton.Margin = new Thickness(0, 0, 12, 0);
         eqButton.VerticalAlignment = VerticalAlignment.Center;
         eqButton.Click += delegate { ToggleEqualizerPanel(); };
         lyricsButton = MakeButton("", "#211F29", "#B0ADB9", new Thickness(11, 6, 11, 6));
@@ -5248,8 +5256,15 @@ internal sealed partial class PlayerWindow : Window
         volumeStack.Children.Add(eqButton);
         volumeLabel = MakeText("", 9, "#827F8B", FontWeights.Bold);
         volumeLabel.VerticalAlignment = VerticalAlignment.Center;
-        volumeLabel.Margin = new Thickness(0, 0, 7, 0);
-        volumeStack.Children.Add(volumeLabel);
+        muteButton = MakeButton("", "Transparent", "#C9C7D1", new Thickness(6, 5, 6, 5));
+        muteButton.Content = PlayerIcon("volume", 20);
+        muteButton.Margin = new Thickness(0, 0, 4, 0);
+        muteButton.Click += delegate
+        {
+            if (volumeSlider.Value > 0) { volumeBeforeMute = volumeSlider.Value; volumeSlider.Value = 0; }
+            else volumeSlider.Value = volumeBeforeMute;
+        };
+        volumeStack.Children.Add(muteButton);
         volumeSlider = new Slider { Width = 110, Minimum = 0, Maximum = 1, Value = 0.75, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
         volumeStack.Children.Add(volumeSlider);
         volumeText = MakeText("75%", 10, "#95939E", null);
@@ -5257,11 +5272,11 @@ internal sealed partial class PlayerWindow : Window
         volumeText.TextAlignment = TextAlignment.Right;
         volumeText.VerticalAlignment = VerticalAlignment.Center;
         volumeText.Margin = new Thickness(5, 0, 0, 0);
-        volumeStack.Children.Add(volumeText);
         volumeSlider.ValueChanged += delegate
         {
             engine.Volume = (float)volumeSlider.Value;
-            volumeText.Text = ((int)Math.Round(volumeSlider.Value * 100)).ToString(CultureInfo.InvariantCulture) + "%";
+            muteButton.Content = PlayerIcon(volumeSlider.Value > 0 ? "volume" : "muted", 20);
+            volumeSlider.ToolTip = volumeText.Text = ((int)Math.Round(volumeSlider.Value * 100)).ToString(CultureInfo.InvariantCulture) + "%";
         };
     }
 
@@ -5296,7 +5311,7 @@ internal sealed partial class PlayerWindow : Window
             Padding = new Thickness(20, 16, 20, 16),
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(0, 0, 18, 130),
+            Margin = new Thickness(0, 0, 18, TransportHeight + 8),
             Visibility = Visibility.Collapsed,
             Effect = new DropShadowEffect { BlurRadius = 26, ShadowDepth = 4, Opacity = 0.55, Color = Colors.Black }
         };
@@ -6136,6 +6151,7 @@ internal sealed partial class PlayerWindow : Window
     {
         if (playlistPanel == null) return;
         playlistPanel.Children.Clear();
+        sideWaiting.Clear();
         if (playlists.Count == 0)
         {
             TextBlock hint = MakeText(T("noPlaylistsHint"), 11, "#6C6A76", null);
@@ -6143,12 +6159,13 @@ internal sealed partial class PlayerWindow : Window
             hint.LineHeight = 17;
             hint.Margin = new Thickness(4, 0, 4, 0);
             playlistPanel.Children.Add(hint);
-            Button create = MakeButton("+  " + T("menuNewPlaylist"), "#211F29", "#AFA2EC", new Thickness(10, 7, 10, 7));
-            create.HorizontalContentAlignment = HorizontalAlignment.Left;
-            create.FontSize = 12;
-            create.Margin = new Thickness(0, 8, 0, 0);
-            create.Click += delegate { PromptNewPlaylist(null); };
-            playlistPanel.Children.Add(create);
+            Button import = MakeButton(T("importSpotify"), "#26223A", "#D4CCF5", new Thickness(12, 8, 12, 8));
+            import.HorizontalAlignment = HorizontalAlignment.Left;
+            import.FontSize = 12;
+            import.FontWeight = FontWeights.SemiBold;
+            import.Margin = new Thickness(4, 10, 0, 0);
+            import.Click += delegate { PromptPlaylistLink(); };
+            playlistPanel.Children.Add(import);
             return;
         }
         foreach (PlaylistData playlist in playlists)
@@ -6156,22 +6173,13 @@ internal sealed partial class PlayerWindow : Window
             PlaylistData captured = playlist;
             bool active = IsPlaylistMode() && currentPlaylist == playlist;
             string background = active ? "#26223A" : "Transparent";
-            Button button = MakeButton("", background, active ? "#D4CCF5" : "#DEDDE3", new Thickness(12, 8, 10, 8));
+            Button button = MakeButton("", background, active ? "#D4CCF5" : "#DEDDE3", new Thickness(6));
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Margin = new Thickness(0, 0, 0, 3);
+            button.Margin = new Thickness(0, 0, 0, 2);
             button.ToolTip = playlist.Name;
             System.Windows.Automation.AutomationProperties.SetName(button, "Playlist: " + playlist.Name);
-            DockPanel row = new DockPanel();
-            TextBlock count = MakeText(playlist.Paths.Count.ToString(CultureInfo.InvariantCulture), 10.5, active ? "#9A8CD8" : "#73717D", null);
-            count.VerticalAlignment = VerticalAlignment.Center;
-            count.Margin = new Thickness(8, 0, 0, 0);
-            DockPanel.SetDock(count, Dock.Right);
-            row.Children.Add(count);
-            TextBlock name = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-            name.Inlines.Add(PlaylistGlyph(playlist));
-            name.Inlines.Add(new System.Windows.Documents.Run(playlist.Name));
-            row.Children.Add(name);
-            button.Content = row;
+            button.Content = LibraryRow(PlaylistArt(playlist, 42, 8), playlist.Name,
+                MakeText("Playlist · " + String.Format(TH("songs"), playlist.Paths.Count), 11, "#A3A0AF", null));
             button.Click += delegate { OpenPlaylist(captured); };
             button.ContextMenu = MakePlaylistMenu(captured);
             button.DragOver += delegate(object sender, DragEventArgs args)
@@ -6678,7 +6686,7 @@ internal sealed partial class PlayerWindow : Window
         Dictionary<string, string> en = new Dictionary<string, string>
         {
             { "windowTitle", "Graxify · Music player" }, { "brandSubtitle", "TUNE IN, ZONE OUT" },
-            { "sidebarHeading", "LIBRARY" }, { "library", "♫    All music" }, { "favorites", "♡    Favorites" },
+            { "sidebarHeading", "Your Library" }, { "library", "♫    All music" }, { "favorites", "♡    Favorites" },
             { "queueHeading", "QUEUE" }, { "queueEmpty", "Empty. Right-click songs and choose Play next or Add to queue." },
             { "queueMore", "+ {0} more" }, { "clearQueue", "✕  Clear queue" },
             { "audioHeading", "AUDIO" },
@@ -6786,7 +6794,7 @@ internal sealed partial class PlayerWindow : Window
             { "plainStatus", "{0}" },
             { "playlistsHeading", "PLAYLISTS" }, { "newPlaylistTip", "New playlist or import (Ctrl+N)" },
             { "menuNewPlaylist", "New playlist…" }, { "menuImportPlaylist", "Import a file (.m3u, .csv, .txt)…" },
-            { "menuImportLink", "Import from Spotify, YouTube, Apple Music…" },
+            { "menuImportLink", "Import from Spotify, YouTube, Apple Music…" }, { "importSpotify", "Import from Spotify" },
             { "importLinkTitle", "Import a playlist" },
             { "importLinkMessage", "Paste the link of a public playlist or album from Spotify, YouTube / YouTube Music or Apple Music. Each song is found on this PC or on YouTube Music. Spotify links give the first 100 songs; for longer playlists, export a CSV (for example with TuneMyMusic or Exportify) and import the file." },
             { "importLinkConfirm", "Import" }, { "importReading", "Reading the playlist…" },
@@ -6840,7 +6848,7 @@ internal sealed partial class PlayerWindow : Window
         Dictionary<string, string> id = new Dictionary<string, string>
         {
             { "windowTitle", "Graxify · Pemutar musik" }, { "brandSubtitle", "TUNE IN, ZONE OUT" },
-            { "sidebarHeading", "PUSTAKA" }, { "library", "♫    Semua musik" }, { "favorites", "♡    Favorit" },
+            { "sidebarHeading", "Pustakamu" }, { "library", "♫    Semua musik" }, { "favorites", "♡    Favorit" },
             { "queueHeading", "ANTREAN" }, { "queueEmpty", "Kosong. Klik kanan lagu lalu pilih Putar berikutnya atau Tambahkan ke antrean." },
             { "queueMore", "+ {0} lagi" }, { "clearQueue", "✕  Kosongkan antrean" },
             { "audioHeading", "AUDIO" },
@@ -6948,7 +6956,7 @@ internal sealed partial class PlayerWindow : Window
             { "plainStatus", "{0}" },
             { "playlistsHeading", "PLAYLIST" }, { "newPlaylistTip", "Playlist baru atau impor (Ctrl+N)" },
             { "menuNewPlaylist", "Playlist baru…" }, { "menuImportPlaylist", "Impor file (.m3u, .csv, .txt)…" },
-            { "menuImportLink", "Impor dari Spotify, YouTube, Apple Music…" },
+            { "menuImportLink", "Impor dari Spotify, YouTube, Apple Music…" }, { "importSpotify", "Impor dari Spotify" },
             { "importLinkTitle", "Impor playlist" },
             { "importLinkMessage", "Tempel link playlist atau album publik dari Spotify, YouTube / YouTube Music, atau Apple Music. Tiap lagu dicari di PC ini atau di YouTube Music. Link Spotify memberi 100 lagu pertama; untuk playlist yang lebih panjang, ekspor CSV (misalnya lewat TuneMyMusic atau Exportify) lalu impor filenya." },
             { "importLinkConfirm", "Impor" }, { "importReading", "Membaca playlist…" },
@@ -7015,7 +7023,7 @@ internal sealed partial class PlayerWindow : Window
         brandSubtitle.Text = T("brandSubtitle");
         sidebarHeading.Text = T("sidebarHeading");
         libraryButton.Content = T("library");
-        favoritesButton.Content = T("favorites");
+        ShowLibraryRows();
         queueHeading.Text = T("queueHeading");
         clearQueueButton.Content = T("clearQueue");
         audioHeading.Text = T("audioHeading");
@@ -7065,6 +7073,7 @@ internal sealed partial class PlayerWindow : Window
         previousButton.ToolTip = T("previousTip");
         nextButton.ToolTip = T("nextTip");
         volumeLabel.Text = T("volumeTip").ToUpperInvariant();
+        muteButton.ToolTip = T("volumeTip");
         trackGrid.Columns[1].Header = T("titleColumn");
         trackGrid.Columns[2].Header = T("artistColumn");
         trackGrid.Columns[3].Header = T("albumColumn");
@@ -7504,6 +7513,7 @@ internal sealed partial class PlayerWindow : Window
     private void RefreshTracks(int level)
     {
         if (trackGrid == null) return;
+        CountLibraryRows();
         if (IsRadioMode)
         {
             RefreshRadio();
@@ -7824,6 +7834,7 @@ internal sealed partial class PlayerWindow : Window
     {
         thumbCache[key] = image;
         HomeThumbLoaded(key, image);
+        SideThumbLoaded(key, image);
         AlbumItem album;
         if (albumItems.TryGetValue(key, out album)) album.Cover = image;
         foreach (ArtistItem artist in artistItems)
@@ -8326,6 +8337,7 @@ internal sealed partial class PlayerWindow : Window
                     trackByPath[track.Path] = track;
                 }
                 RefreshTracks();
+                RebuildPlaylistButtons();
                 RestoreLastTrackIfReady();
                 RefreshSettings();
                 if (scanError != null) SetStatus("scanError", scanError);
