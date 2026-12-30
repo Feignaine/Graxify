@@ -91,7 +91,7 @@ fun LibraryAddMenu(state: AppState) {
             @Composable
             fun entry(title: String, hint: String?, action: () -> Unit) = DropdownMenuItem(
                 text = {
-                    Column {
+                    Column(Modifier.padding(vertical = 8.dp)) {
                         Text(title, color = GxText)
                         if (hint != null) Text(hint, color = GxMuted, fontSize = 12.sp)
                     }

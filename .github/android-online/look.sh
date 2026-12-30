@@ -75,6 +75,8 @@ ui shot 09-player
 adb shell input keyevent 4
 sleep 1
 # Every appearance in turn.
+adb shell input swipe 540 900 540 1700 300
+sleep 1
 ui tap Settings
 ui scrollto Appearance
 ui tap Appearance
