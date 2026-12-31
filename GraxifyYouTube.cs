@@ -235,7 +235,24 @@ internal static class YouTubeMusic
             KeyValuePair<string, DateTime> known;
             if (links.TryGetValue(cacheKey, out known) && DateTime.UtcNow - known.Value < TimeSpan.FromHours(2)) return known.Key;
         }
-        Dictionary<string, object> body = Body(VisionClient(Visitor()));
+        // YouTube can turn against a visitor it gave earlier and then refuses every song: ask once more as a new one.
+        string visitor = Visitor();
+        try { return FreshAudioUrl(id, maxKbps, cacheKey, visitor); }
+        catch (YouTubeRefusedException)
+        {
+            lock (gate) if (visitorData == visitor) visitorData = null;
+        }
+        try { return FreshAudioUrl(id, maxKbps, cacheKey, Visitor()); }
+        catch (YouTubeRefusedException ex)
+        {
+            if (ex.Blocked) throw new YouTubeBlockedException(ex.Message);
+            throw;
+        }
+    }
+
+    private static string FreshAudioUrl(string id, int maxKbps, string cacheKey, string visitor)
+    {
+        Dictionary<string, object> body = Body(VisionClient(visitor));
         body["videoId"] = id;
         body["cpn"] = RandomText(16);
         body["contentCheckOk"] = true;
@@ -246,8 +263,8 @@ internal static class YouTubeMusic
         if (status.Length > 0 && !String.Equals(status, "OK", StringComparison.OrdinalIgnoreCase))
         {
             string reason = Text(Dig(reply, "playabilityStatus", "reason"));
-            if (reason.IndexOf("bot", StringComparison.OrdinalIgnoreCase) >= 0) throw new YouTubeBlockedException(reason);
-            throw new IOException(reason.Length > 0 ? reason : "YouTube does not play this song (" + status + ").");
+            throw new YouTubeRefusedException(reason.Length > 0 ? reason : "YouTube does not play this song (" + status + ").",
+                reason.IndexOf("bot", StringComparison.OrdinalIgnoreCase) >= 0);
         }
         // AAC (itag 140 and 139) is supported by Windows without extra codecs.
         List<KeyValuePair<int, string>> audio = new List<KeyValuePair<int, string>>();
@@ -264,7 +281,7 @@ internal static class YouTubeMusic
             if (bitsPerSecond <= 0) bitsPerSecond = itag == 140 ? 128000 : 48000;
             audio.Add(new KeyValuePair<int, string>(bitsPerSecond / 1000, url));
         }
-        if (audio.Count == 0) throw new IOException("YouTube sent no audio for this song.");
+        if (audio.Count == 0) throw new YouTubeRefusedException("YouTube sent no audio for this song.", false);
         audio.Sort(delegate(KeyValuePair<int, string> left, KeyValuePair<int, string> right)
         {
             return right.Key.CompareTo(left.Key);
@@ -485,6 +502,13 @@ internal static class YouTubeMusic
 internal sealed class YouTubeBlockedException : IOException
 {
     public YouTubeBlockedException(string message) : base(message) { }
+}
+
+// YouTube answered, but not with a song.
+internal sealed class YouTubeRefusedException : IOException
+{
+    public readonly bool Blocked;
+    public YouTubeRefusedException(string message, bool blocked) : base(message) { Blocked = blocked; }
 }
 
 // One song in the YouTube Music list.

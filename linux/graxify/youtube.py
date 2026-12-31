@@ -386,16 +386,36 @@ def audio_url(video_id):
     known = cached_url(video_id)
     if known:
         return known
-    body = _body(_vision_client(_visitor_data()))
+    global _visitor
+    used = _visitor_data()
+    try:
+        return _fresh_audio_url(video_id, used)
+    except _Refused:
+        # YouTube can turn against a visitor it gave earlier and then refuses every song: ask once more as a new one.
+        with _lock:
+            if _visitor == used:
+                _visitor = None
+    try:
+        return _fresh_audio_url(video_id, _visitor_data())
+    except _Refused as error:
+        if "bot" in str(error).lower():
+            raise YouTubeBlocked(str(error)) from error
+        raise
+
+
+class _Refused(OSError):
+    """YouTube answered, but not with a song."""
+
+
+def _fresh_audio_url(video_id, visitor):
+    body = _body(_vision_client(visitor))
     body.update({"videoId": video_id, "cpn": _random_text(16), "contentCheckOk": True, "racyCheckOk": True})
     reply = _post("https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=%s&id=%s" % (_random_text(12), video_id),
                   body, _vision_headers())
     status = _text(_dig(reply, "playabilityStatus", "status"))
     if status and status.upper() != "OK":
         reason = _text(_dig(reply, "playabilityStatus", "reason"))
-        if "bot" in reason.lower():
-            raise YouTubeBlocked(reason)
-        raise OSError(reason or "YouTube does not play this song (%s)." % status)
+        raise _Refused(reason or "YouTube does not play this song (%s)." % status)
     formats = _dig(reply, "streamingData", "adaptiveFormats") or []
     for itag in AUDIO_ITAGS:
         for item in formats:
@@ -409,7 +429,7 @@ def audio_url(video_id):
                 with _lock:
                     _links[video_id] = (url, time.time())
                 return url
-    raise OSError("YouTube sent no audio for this song.")
+    raise _Refused("YouTube sent no audio for this song.")
 
 
 def forget(video_id):

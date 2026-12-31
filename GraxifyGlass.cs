@@ -267,7 +267,7 @@ internal sealed partial class PlayerWindow
         border.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius));
         FrameworkElementFactory content = new FrameworkElementFactory(typeof(ScrollViewer));
         content.Name = "PART_ContentHost";
-        content.SetValue(FrameworkElement.MarginProperty, new TemplateBindingExtension(Control.PaddingProperty));
+        // The text box hands its Padding to this part itself; adding it here too leaves no room for the text.
         content.SetValue(UIElement.FocusableProperty, false);
         border.AppendChild(content);
         ControlTemplate template = new ControlTemplate(typeof(TextBox)) { VisualTree = border };

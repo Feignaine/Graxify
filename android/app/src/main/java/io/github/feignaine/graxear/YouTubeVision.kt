@@ -90,22 +90,36 @@ object YouTubeVision {
 
     /** A link to the song's audio, the best one up to [maxKbps] (0 = no limit); valid for some hours. */
     fun audioUrl(id: String, maxKbps: Int): String {
-        val body = client(visitorData())
+        // YouTube can turn against a visitor it gave earlier and then refuses every song: ask once more as a new one.
+        val used = visitorData()
+        return try {
+            freshAudioUrl(id, maxKbps, used)
+        } catch (e: Refused) {
+            if (visitor == used) visitor = null
+            freshAudioUrl(id, maxKbps, visitorData())
+        }
+    }
+
+    /** YouTube answered, but not with a song. */
+    private class Refused(message: String) : IOException(message)
+
+    private fun freshAudioUrl(id: String, maxKbps: Int, visitorData: String): String {
+        val body = client(visitorData)
             .put("videoId", id).put("cpn", randomText(16)).put("contentCheckOk", true).put("racyCheckOk", true)
         val reply = post("https://youtubei.googleapis.com/youtubei/v1/player?prettyPrint=false&t=${randomText(12)}&id=$id", body)
         val playability = reply.optJSONObject("playabilityStatus")
         val status = playability?.optString("status").orEmpty()
         if (status.isNotEmpty() && !status.equals("OK", true)) {
             val reason = playability?.optString("reason").orEmpty()
-            if (reason.contains("bot", true)) throw IOException("YouTube asks to confirm you are not a bot")
-            throw IOException(reason.ifEmpty { "YouTube does not play this song ($status)" })
+            if (reason.contains("bot", true)) throw Refused("YouTube asks to confirm you are not a bot")
+            throw Refused(reason.ifEmpty { "YouTube does not play this song ($status)" })
         }
         val formats = reply.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: JSONArray()
         val audio = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
             .filter { it.optInt("itag") in Itags && it.optString("url").isNotEmpty() }
             // Dubbed videos have several languages; keep the original one.
             .filter { it.optJSONObject("audioTrack")?.optBoolean("audioIsDefault", true) != false }
-        if (audio.isEmpty()) throw IOException("YouTube sent no audio for this song")
+        if (audio.isEmpty()) throw Refused("YouTube sent no audio for this song")
         val kbps = { o: JSONObject -> (o.optInt("averageBitrate").takeIf { it > 0 } ?: o.optInt("bitrate")) / 1000 }
         val chosen = if (maxKbps <= 0) audio.minByOrNull { Itags.indexOf(it.optInt("itag")) }
         else audio.filter { kbps(it) in 1..maxKbps }.maxByOrNull { kbps(it) } ?: audio.minByOrNull { kbps(it) }
