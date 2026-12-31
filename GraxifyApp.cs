@@ -164,6 +164,7 @@ internal sealed class PlayerState
     [DataMember] public string JamName { get; set; }
     [DataMember] public bool? CloseToTray { get; set; }
     [DataMember] public bool? TrayHintShown { get; set; }
+    [DataMember] public bool? SpotifyAccepted { get; set; }
     [DataMember] public string LastTrackPath { get; set; }
     [DataMember] public string AccountToken { get; set; }     // encrypted for this Windows user (DPAPI)
     [DataMember] public string AccountHandle { get; set; }
@@ -3447,8 +3448,12 @@ internal static class GraxifyApp
 
     private static Assembly ResolveEmbeddedAssembly(object sender, ResolveEventArgs args)
     {
-        if (new AssemblyName(args.Name).Name != "NAudio") return null;
-        using (Stream stream = typeof(GraxifyApp).Assembly.GetManifestResourceStream("NAudio.dll"))
+        string name = new AssemblyName(args.Name).Name;
+        if (name != "NAudio" && name != "Microsoft.Web.WebView2.Core" && name != "Microsoft.Web.WebView2.Wpf") return null;
+        // The same copy every time: types from two copies of one library do not match.
+        Assembly loaded = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(assembly => assembly.GetName().Name == name);
+        if (loaded != null) return loaded;
+        using (Stream stream = typeof(GraxifyApp).Assembly.GetManifestResourceStream(name + ".dll"))
         {
             if (stream == null) return null;
             byte[] data = new byte[stream.Length];
@@ -3834,6 +3839,7 @@ internal sealed partial class PlayerWindow : Window
             FlushListening();
             saveTimer.Stop();
             if (jam != null) jam.Close();
+            CloseSpotify();
             SaveState();
             engine.Dispose();
             if (discord != null) discord.Dispose();
@@ -4125,7 +4131,8 @@ internal sealed partial class PlayerWindow : Window
         root.ColumnDefinitions.Add(sideColumn);
         root.SizeChanged += delegate { sideColumn.Width = new GridLength(root.ActualWidth < 1200 ? 222 : 262); };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(300) });
+        nowColumn = new ColumnDefinition { Width = new GridLength(300) };
+        root.ColumnDefinitions.Add(nowColumn);
         Content = BuildTitleBar(root);
 
         BuildSidebar(root);
@@ -4139,6 +4146,7 @@ internal sealed partial class PlayerWindow : Window
         BuildServerLayer(root);
         BuildDialogLayer(root);
         BlurBehind(settingsLayer, serverLayer, dialogLayer);
+        WatchSpotifyCovers();
     }
 
     private void BuildSidebar(Grid root)
@@ -4236,6 +4244,7 @@ internal sealed partial class PlayerWindow : Window
         radioButton.HorizontalContentAlignment = HorizontalAlignment.Left;
         radioButton.Click += delegate { SetLibraryMode("Radio"); };
         menu.Children.Add(MakeYouTubeButton());
+        menu.Children.Add(MakeSpotifyButton());
         menu.Children.Add(MakeJamButton());
         menu.Children.Add(MakeAccountButton());
         menu.Children.Add(radioButton);
@@ -4362,6 +4371,7 @@ internal sealed partial class PlayerWindow : Window
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         Grid.SetRow(header, 0);
         main.Children.Add(header);
+        pageHeader = header;
         StackPanel titleStack = new StackPanel();
         eyebrow = MakeText("", 10, "#9A8CD8", FontWeights.Bold);
         eyebrow.Margin = new Thickness(0, 0, 0, 5);
@@ -4464,6 +4474,7 @@ internal sealed partial class PlayerWindow : Window
         BuildRadioPanel(main);
         BuildYouTubePanel(main);
         BuildJamPanel(main);
+        BuildSpotifyPanel(main);
         BuildAccountPanel(main);
         BuildHomePanel(main);
 
@@ -5186,7 +5197,8 @@ internal sealed partial class PlayerWindow : Window
         seekSlider.PreviewMouseLeftButtonDown += delegate { isSeeking = true; };
         seekSlider.PreviewMouseLeftButtonUp += delegate
         {
-            if (JamSeek(seekSlider.Value)) { }
+            if (spotifyOn) { if (spotify != null) spotify.Send("seek", seekSlider.Value / seekSlider.Maximum); }
+            else if (JamSeek(seekSlider.Value)) { }
             else if (engine.IsActive) engine.Seek(TimeSpan.FromSeconds(seekSlider.Value));
             isSeeking = false;
         };
@@ -5197,6 +5209,7 @@ internal sealed partial class PlayerWindow : Window
         shuffleButton.Content = PlayerIcon("shuffle", 20);
         shuffleButton.Click += delegate
         {
+            if (SpotifyTakes("shuffle")) return;
             shuffle = !shuffle;
             shufflePlayed.Clear();
             SetToggleColor(shuffleButton, shuffle);
@@ -5225,6 +5238,7 @@ internal sealed partial class PlayerWindow : Window
         repeatButton.Content = PlayerIcon("repeat", 20);
         repeatButton.Click += delegate
         {
+            if (SpotifyTakes("repeat")) return;
             repeatMode = (repeatMode + 1) % 3;
             UpdateRepeatButton();
             UpdateNext();
@@ -5275,6 +5289,7 @@ internal sealed partial class PlayerWindow : Window
         volumeSlider.ValueChanged += delegate
         {
             engine.Volume = (float)volumeSlider.Value;
+            if (spotifyOn && spotify != null) spotify.Send("volume", volumeSlider.Value);
             muteButton.Content = PlayerIcon(volumeSlider.Value > 0 ? "volume" : "muted", 20);
             volumeSlider.ToolTip = volumeText.Text = ((int)Math.Round(volumeSlider.Value * 100)).ToString(CultureInfo.InvariantCulture) + "%";
         };
@@ -7128,6 +7143,7 @@ internal sealed partial class PlayerWindow : Window
         UpdateOfflinePage();
         UpdateAccountPage();
         UpdateHomePage();
+        UpdateSpotifyPage();
     }
 
     private void UpdateSettingButtons()
@@ -7523,6 +7539,11 @@ internal sealed partial class PlayerWindow : Window
         if (IsYouTubeMode)
         {
             RefreshYouTube();
+            UpdateNowPlaying();
+            return;
+        }
+        if (IsSpotifyMode)
+        {
             UpdateNowPlaying();
             return;
         }
@@ -7926,6 +7947,11 @@ internal sealed partial class PlayerWindow : Window
 
     private void UpdateNowPlaying()
     {
+        if (spotifyOn && spotifyState != null)
+        {
+            ShowSpotifyNowPlaying();
+            return;
+        }
         if (currentTrack == null)
         {
             Title = T("windowTitle");
@@ -8474,6 +8500,7 @@ internal sealed partial class PlayerWindow : Window
     private void PlayCore(Track track, bool skipOnFailure)
     {
         if (JamIntercept(track)) return;
+        LeaveSpotify();
         if (!track.IsOnline && !File.Exists(track.Path))
         {
             SetStatus("fileMissing", track.Path);
@@ -8503,6 +8530,7 @@ internal sealed partial class PlayerWindow : Window
     // Connects without blocking the window; the song shows as current right away.
     private void PlayOnline(Track track, TimeSpan startAt, bool paused, bool skipOnFailure)
     {
+        LeaveSpotify();
         if (currentTrack != null && currentTrack != track) currentTrack.IsNowPlaying = false;
         currentTrack = track;
         plannedNext = null;
@@ -8622,6 +8650,8 @@ internal sealed partial class PlayerWindow : Window
 
     private void HandlePlaybackFailed(Exception error)
     {
+        // A paused song that lost its link while Spotify plays: nothing to do until it is played again.
+        if (spotifyOn) return;
         Track track = currentTrack;
         // A YouTube link that broke off mid-song (it expired while paused, or was refused): a new link, once, from the same place.
         if (track != null && track.IsYouTube && (resumedPath != track.Path || DateTime.Now - resumedAt > TimeSpan.FromMinutes(1)))
@@ -8705,6 +8735,7 @@ internal sealed partial class PlayerWindow : Window
 
     private void TogglePlayback()
     {
+        if (SpotifyTakes("play")) return;
         if (JamTogglePlayback()) return;
         if (engine.IsOpening || (engine.IsActive && currentTrack != null && currentTrack.IsRadio))
         {
@@ -8754,6 +8785,7 @@ internal sealed partial class PlayerWindow : Window
 
     private void PlayNextManual()
     {
+        if (SpotifyTakes("next")) return;
         if (JamSkip(true)) return;
         Track next = plannedNext ?? ComputeNext();
         if (next == null || next == currentTrack)
@@ -8768,6 +8800,7 @@ internal sealed partial class PlayerWindow : Window
 
     private void PlayPrevious()
     {
+        if (SpotifyTakes("previous")) return;
         if (JamSkip(false)) return;
         if (currentTrack == null) return;
         if (engine.IsActive && !currentTrack.IsRadio && engine.Position.TotalSeconds > 3)
@@ -8811,6 +8844,7 @@ internal sealed partial class PlayerWindow : Window
     {
         SyncDiscord();
         TickListening();
+        if (spotifyOn) return;
         bool radio = currentTrack != null && currentTrack.IsRadio;
         if (seekSlider.IsEnabled == radio) seekSlider.IsEnabled = !radio;
         if (radio)

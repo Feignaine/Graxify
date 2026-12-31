@@ -1,6 +1,6 @@
-# Spotify Web Player: plan (not built)
+# Spotify Web Player
 
-Goal: sign in to Spotify inside Graxify and play through Spotify's own web player. Nothing described here is in Graxify yet. What exists today is the Spotify **playlist import**, which finds the songs on YouTube Music.
+Goal: sign in to Spotify inside Graxify and play through Spotify's own web player. The Windows version has it (`GraxifySpotify.cs`, WebView2); Android and Linux are still a plan. The Spotify **playlist import**, which finds the songs on YouTube Music, is separate.
 
 ## What makes it hard
 
@@ -13,14 +13,14 @@ Goal: sign in to Spotify inside Graxify and play through Spotify's own web playe
 | Platform | Engine | To find out first |
 |---|---|---|
 | Android | System WebView with protected media allowed | Does playback continue with the screen off? Does Spotify accept sign-in in a WebView? |
-| Windows | WebView2 | Does Widevine work in WebView2? Graxify is one .NET Framework file today; this adds a runtime. |
+| Windows | WebView2 | Built. Widevine works in WebView2 (checked with runtime 145). The WebView2 libraries are inside Graxify.exe; the runtime comes with Windows or Edge. |
 | Linux | WebKitGTK | Widevine is normally not available there. Likely fallback: control the user's own Spotify app over MPRIS. |
 
 ## Suggested order
 
 1. Android test build: open the web player in a visible WebView, sign in, play, turn the screen off. Stop here if this fails.
 2. Connect play, pause, next, seek and song details to Graxify's player screen and notification.
-3. Windows test with WebView2.
+3. Windows with WebView2 (done first, since it could be tried on a PC directly).
 4. Linux through MPRIS only.
 
 ## Rules

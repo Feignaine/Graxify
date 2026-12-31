@@ -913,6 +913,12 @@ internal sealed partial class PlayerWindow
 
     private void ToggleLyrics()
     {
+        if (spotifyOn && !IsLyricsOpen)
+        {
+            // Spotify shows its own song and lyrics.
+            if (!IsSpotifyMode) SetLibraryMode("Spotify");
+            return;
+        }
         if (IsLyricsOpen)
         {
             lyricsLayer.Visibility = Visibility.Collapsed;

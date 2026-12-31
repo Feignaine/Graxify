@@ -147,7 +147,8 @@ internal sealed partial class PlayerWindow
     // Only this player pauses, also in a Jam: the others keep listening.
     private void SleepNow()
     {
-        bool wasPlaying = engine.IsPlaying || engine.IsOpening;
+        bool wasPlaying = engine.IsPlaying || engine.IsOpening || (spotifyOn && spotifyState.Playing);
+        PauseSpotify();
         if (engine.IsOpening || (engine.IsActive && currentTrack != null && currentTrack.IsRadio))
         {
             engine.Stop();

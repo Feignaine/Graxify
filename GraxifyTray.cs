@@ -120,12 +120,14 @@ internal sealed partial class PlayerWindow
     {
         closeToTray = saved.CloseToTray ?? true;
         trayHintShown = saved.TrayHintShown ?? false;
+        spotifyAccepted = saved.SpotifyAccepted ?? false;
     }
 
     private void SaveTrayState(PlayerState state)
     {
         state.CloseToTray = closeToTray;
         state.TrayHintShown = trayHintShown;
+        state.SpotifyAccepted = spotifyAccepted;
     }
 
     private void AddTraySettings()
