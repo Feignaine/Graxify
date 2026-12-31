@@ -4129,7 +4129,13 @@ internal sealed partial class PlayerWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(TransportHeight) });
         ColumnDefinition sideColumn = new ColumnDefinition { Width = new GridLength(262) };
         root.ColumnDefinitions.Add(sideColumn);
-        root.SizeChanged += delegate { sideColumn.Width = new GridLength(root.ActualWidth < 1200 ? 222 : 262); };
+        root.SizeChanged += delegate
+        {
+            narrowWindow = root.ActualWidth < 1240;
+            sideColumn.Width = new GridLength(root.ActualWidth < 1200 ? 222 : 262);
+            volumeSlider.Width = narrowWindow ? 70 : 110;
+            SizeNowPanel();
+        };
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         nowColumn = new ColumnDefinition { Width = new GridLength(300) };
         root.ColumnDefinitions.Add(nowColumn);
@@ -8179,6 +8185,13 @@ internal sealed partial class PlayerWindow : Window
         if (!engine.IsActive || currentTrack == null) return;
         bool wasPlaying = engine.IsPlaying;
         TimeSpan position = engine.Position;
+        if (spotifyOn)
+        {
+            // Spotify plays and this song waits: it opens with the new setting when it is played again.
+            engine.Stop();
+            savedState.LastTrackPosition = position.TotalSeconds;
+            return;
+        }
         if (currentTrack.IsOnline)
         {
             PlayOnline(currentTrack, currentTrack.IsRadio ? TimeSpan.Zero : position, !wasPlaying, false);

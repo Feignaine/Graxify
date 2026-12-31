@@ -195,8 +195,8 @@ internal sealed partial class PlayerWindow
         menu.Items.Add(new Forms.ToolStripMenuItem(TT("trayQuit"), null, delegate { QuitFromTray(); }));
         menu.Opening += delegate
         {
-            trayPlayItem.Text = engine.IsPlaying ? TT("trayPause") : TT("trayPlay");
-            trayPlayItem.Enabled = currentTrack != null;
+            trayPlayItem.Text = (spotifyOn ? spotifyState.Playing : engine.IsPlaying) ? TT("trayPause") : TT("trayPlay");
+            trayPlayItem.Enabled = spotifyOn || currentTrack != null;
         };
         trayIcon.ContextMenuStrip = menu;
         trayIcon.MouseClick += delegate(object sender, Forms.MouseEventArgs e)

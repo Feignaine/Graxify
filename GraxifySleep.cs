@@ -72,7 +72,7 @@ internal sealed partial class PlayerWindow
             item.Click += delegate { StartSleep(chosen); };
             menu.Items.Add(item);
         }
-        MenuItem end = new MenuItem { Header = TS("sleepEndOfSong"), IsEnabled = currentTrack != null && !currentTrack.IsRadio };
+        MenuItem end = new MenuItem { Header = TS("sleepEndOfSong"), IsEnabled = !spotifyOn && currentTrack != null && !currentTrack.IsRadio };
         end.Click += delegate { StartSleepAtEnd(); };
         menu.Items.Add(end);
         if (SleepActive)

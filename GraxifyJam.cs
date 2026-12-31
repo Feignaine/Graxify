@@ -768,6 +768,7 @@ internal sealed partial class PlayerWindow
         if (engine.IsOpening || !engine.IsActive) return;
         if (playing && !engine.IsPlaying)
         {
+            LeaveSpotify();
             engine.Resume();
             playButton.Content = PlayerIcon("pause", 22);
         }

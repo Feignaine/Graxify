@@ -30,7 +30,8 @@ internal static class SpotifyTexts
         { "spLoading", "Opening Spotify…" }, { "spRemoved", "Spotify sign-in and data removed from this PC" },
         { "spNoRuntime", "Spotify needs Microsoft Edge WebView2, which is missing on this PC. Install it from Microsoft (free), then try again." },
         { "spGetRuntime", "Get WebView2" }, { "spFailed", "Spotify could not be opened: {0}" },
-        { "spCrashed", "The Spotify page stopped. Open it again." }, { "spPlaying", "Playing from Spotify" }
+        { "spCrashed", "The Spotify page stopped. Open it again." }, { "spPlaying", "Playing from Spotify" },
+        { "spInJam", "A Jam is playing. Pause or leave it before playing Spotify." }
     };
 
     private static readonly Dictionary<string, string> Indonesian = new Dictionary<string, string>
@@ -44,7 +45,8 @@ internal static class SpotifyTexts
         { "spLoading", "Membuka Spotify…" }, { "spRemoved", "Akun dan data Spotify dihapus dari PC ini" },
         { "spNoRuntime", "Spotify butuh Microsoft Edge WebView2, yang belum ada di PC ini. Pasang dari Microsoft (gratis), lalu coba lagi." },
         { "spGetRuntime", "Ambil WebView2" }, { "spFailed", "Spotify tidak bisa dibuka: {0}" },
-        { "spCrashed", "Halaman Spotify berhenti. Buka lagi." }, { "spPlaying", "Diputar dari Spotify" }
+        { "spCrashed", "Halaman Spotify berhenti. Buka lagi." }, { "spPlaying", "Diputar dari Spotify" },
+        { "spInJam", "Jam sedang diputar. Jeda atau keluar dulu sebelum memutar Spotify." }
     };
 
     public static string Get(string language, string key)
@@ -197,9 +199,10 @@ internal sealed class SpotifyView
 
     private const string PageScript = @"(() => {
   if (window !== top || location.hostname !== 'open.spotify.com') return;
-  let sound = null;
+  // The page can have several players; one of them gives the sound.
+  const sounds = new Set();
   const proto = HTMLMediaElement.prototype, play = proto.play;
-  proto.play = function () { if (!this.muted) sound = this; return play.apply(this, arguments); };
+  proto.play = function () { sounds.add(this); return play.apply(this, arguments); };
   const find = id => document.querySelector('[data-testid=""' + id + '""]');
   const seconds = text => { const m = /^-?(\d+(?::\d+)+)$/.exec((text || '').trim()); return m ? m[1].split(':').reduce((a, b) => a * 60 + +b, 0) : 0; };
   const slide = (id, part) => {
@@ -210,12 +213,19 @@ internal sealed class SpotifyView
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
   };
-  const playing = () => sound ? !sound.paused : !!navigator.mediaSession && navigator.mediaSession.playbackState === 'playing';
+  const audible = () => [...sounds].filter(s => !s.paused && !s.ended && !s.muted);
+  const playing = () => sounds.size ? audible().length > 0 : !!navigator.mediaSession && navigator.mediaSession.playbackState === 'playing';
   const buttons = { play: 'control-button-playpause', next: 'control-button-skip-forward', previous: 'control-button-skip-back', shuffle: 'control-button-shuffle', repeat: 'control-button-repeat' };
   window.graxify = (what, value) => {
     if (what === 'seek') return slide('playback-progressbar', value);
     if (what === 'volume') return slide('volume-bar', value);
-    if (what === 'pause') { if (!playing()) return; what = 'play'; }
+    if (what === 'pause') {
+      if (!playing()) return;
+      what = 'play';
+      // The page's button can be switched off for a moment; Graxify's own song must not play over it.
+      const old = audible();
+      setTimeout(() => old.forEach(s => s.pause()), 400);
+    }
     const button = find(buttons[what]);
     if (button) button.click();
   };
@@ -273,6 +283,14 @@ internal sealed partial class PlayerWindow
     private string spotifyCover;
     private Grid pageHeader;
     private ColumnDefinition nowColumn;
+
+    private bool narrowWindow;
+
+    // The song panel at the right gives its room to the page in a small window (the player bar shows the song too) and to Spotify.
+    private void SizeNowPanel()
+    {
+        nowColumn.Width = new GridLength(IsSpotifyMode || narrowWindow ? 0 : 300);
+    }
 
     private bool IsSpotifyMode { get { return libraryMode == "Spotify"; } }
 
@@ -332,7 +350,7 @@ internal sealed partial class PlayerWindow
         spotifyButton.Foreground = MakeBrush(active ? "#D4CCF5" : spotifyOn ? "#AFA2EC" : "#DEDDE3");
         spotifyPanel.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
         pageHeader.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
-        nowColumn.Width = new GridLength(active ? 0 : 300);
+        SizeNowPanel();
         ShowSpotifyView();
         if (!active) return;
         libraryContent.Visibility = Visibility.Collapsed;
@@ -487,6 +505,14 @@ internal sealed partial class PlayerWindow
     {
         bool started = state.Playing && (spotifyState == null || !spotifyState.Playing);
         spotifyState = state;
+        if (started && InJam && JamPlaying)
+        {
+            // The Jam keeps its own clock for everyone; two songs at once is no use.
+            PauseSpotify();
+            spotifyState.Playing = false;
+            ShowMessage(TSp("spInJam"));
+            return;
+        }
         if (started && !spotifyOn)
         {
             // One sound at a time: what Graxify played waits.
