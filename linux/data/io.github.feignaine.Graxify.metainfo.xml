@@ -34,6 +34,11 @@
     <binary>graxify</binary>
   </provides>
   <releases>
+    <release version="1.9.20" date="2026-12-31">
+      <description>
+        <p>Your library sits in its own card with covers, with Spotify playlist import in plain sight. YouTube songs play again when YouTube turns down an old session.</p>
+      </description>
+    </release>
     <release version="1.9.19" date="2026-12-30">
       <description>
         <p>New glass look on Windows, Android and Linux: clear panels over the colours of the song's cover. Can be switched to a quiet aurora in the settings.</p>
